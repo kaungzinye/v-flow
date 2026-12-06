@@ -15,6 +15,7 @@ from .core.fs_ops import _format_bytes
 from .core.patterns import _matches_pattern
 from .progress import Progress
 from .resolve_adapter import ResolveAdapter
+from .stories import safe_story
 from .shoot_manifest import (
     CHECKSUM_ALGORITHM,
     MANIFEST_NAME,
@@ -22,6 +23,8 @@ from .shoot_manifest import (
     Layout,
     checksum,
     place_verified,
+    PROJECT_ASSETS_FOLDER,
+    RAW_SUBPATHS,
     project_assets_directory,
     raw_root,
     read_manifest,
@@ -36,31 +39,31 @@ ASSET_MANIFEST_VERSION = 1
 ASSET_TIERS = ("kept", "rebuildable")
 
 
-def new_asset_manifest(project: str) -> dict:
+def new_asset_manifest(story: str) -> dict:
     return {
         "manifest_version": ASSET_MANIFEST_VERSION,
         "checksum_algorithm": CHECKSUM_ALGORITHM,
-        "project": project,
+        "story": story,
         "files": [],
     }
 
 
-def load_asset_manifest(project_dir: Path, project: str) -> dict:
+def load_asset_manifest(project_dir: Path, story: str) -> dict:
     """Load a Project Asset manifest, preferring pending progress from an interrupted run."""
     for name in (PENDING_MANIFEST_NAME, MANIFEST_NAME):
         manifest = read_manifest(project_dir / name)
         if manifest is not None:
             return manifest
-    return new_asset_manifest(project)
+    return new_asset_manifest(story)
 
 
 def working_assets_directory(
-    working_root: Path, project: str, layout: Optional[Layout] = None
+    working_root: Path, story: str, layout: Optional[Layout] = None
 ) -> Path:
-    """Directory holding a Working Copy of one Project's assets under a Working Location."""
-    project = safe_identity(project, "Project identity")
-    subpath = (layout or {}).get("project_assets", ("Project Assets",))
-    return working_root.joinpath(*subpath) / project
+    """Directory holding a Working Copy of one Story's Project Assets under a Working Location."""
+    story = safe_story(story)
+    subpath = (layout or RAW_SUBPATHS)["projects"]
+    return working_root.joinpath(*subpath) / story / PROJECT_ASSETS_FOLDER
 
 
 def _validate_asset_entry(entry: object, manifest_path: Path) -> dict:
@@ -98,25 +101,25 @@ def _validate_asset_entry(entry: object, manifest_path: Path) -> dict:
 
 
 def read_completed_asset_manifest(
-    archive: Path, project: str, layout: Optional[Layout] = None
+    archive: Path, story: str, layout: Optional[Layout] = None
 ) -> tuple[Path, dict, list[dict]]:
     """Read and validate a completed Project Asset manifest from the Archive."""
-    project = safe_identity(project, "Project identity")
-    project_dir = project_assets_directory(archive, project, layout)
+    story = safe_story(story)
+    project_dir = project_assets_directory(archive, story, layout)
     if not project_dir.exists() or not project_dir.is_dir():
         raise ValueError(
-            f"Project '{project}' has no Project Assets in the Archive: {project_dir}"
+            f"Story '{story}' has no Project Assets in the Archive: {project_dir}"
         )
 
     manifest_path = project_dir / MANIFEST_NAME
     if not manifest_path.is_file():
-        raise ValueError(f"Project '{project}' has no completed Project Asset manifest")
+        raise ValueError(f"Story '{story}' has no completed Project Asset manifest")
     manifest = read_manifest(manifest_path)
     if manifest is None:
         raise ValueError(f"Cannot read Project Asset manifest {manifest_path}")
-    if manifest.get("project") != project:
+    if manifest.get("story") != story:
         raise ValueError(
-            f"Project Asset manifest identity does not match Project '{project}'"
+            f"Project Asset manifest identity does not match Story '{story}'"
         )
 
     algorithm = manifest.get("checksum_algorithm")
@@ -233,7 +236,7 @@ def _resolve_tier_and_recipe(
 
 def add_project_assets(
     archive: Path,
-    project: str,
+    story: str,
     source: Path,
     role: Optional[str] = None,
     tier: Optional[str] = None,
@@ -250,7 +253,7 @@ def add_project_assets(
     layout: Optional[Layout] = None,
 ) -> dict:
     """Copy and verify kept Project Assets into the Archive, or record rebuildable recipes."""
-    project = safe_identity(project, "Project identity")
+    story = safe_story(story)
     role_parts = safe_subpath(role, "Asset role") if role is not None else ()
     resolved_tier, recipe = _resolve_tier_and_recipe(
         tier,
@@ -264,19 +267,19 @@ def add_project_assets(
         archive_rebuildable,
     )
 
-    project_dir = project_assets_directory(archive, project, layout)
+    project_dir = project_assets_directory(archive, story, layout)
     if _is_within(source, project_dir):
         raise ValueError(
-            f"Source path sits inside the Project's Archive folder: {source}"
+            f"Source path sits inside the Story's Assets folder in the Archive: {source}"
         )
 
     candidates = _collect_source_files(source, files_filter=files_filter)
     should_copy = (resolved_tier == "kept") or archive_rebuildable
 
     existing_manifest = (
-        load_asset_manifest(project_dir, project)
+        load_asset_manifest(project_dir, story)
         if project_dir.is_dir()
-        else new_asset_manifest(project)
+        else new_asset_manifest(story)
     )
     existing_by_rel = {
         entry["relative_path"]: entry
@@ -335,7 +338,7 @@ def add_project_assets(
 
     if dry_run:
         return {
-            "project": project,
+            "story": story,
             "project_directory": project_dir,
             "tier": resolved_tier,
             "archive_copy": should_copy,
@@ -350,7 +353,7 @@ def add_project_assets(
     project_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = project_dir / MANIFEST_NAME
     pending_path = project_dir / PENDING_MANIFEST_NAME
-    manifest = load_asset_manifest(project_dir, project)
+    manifest = load_asset_manifest(project_dir, story)
 
     copied = 0
     verified = 0
@@ -421,7 +424,7 @@ def add_project_assets(
     os.replace(pending_path, manifest_path)
 
     return {
-        "project": project,
+        "story": story,
         "project_directory": project_dir,
         "manifest_path": manifest_path,
         "tier": resolved_tier,
@@ -438,7 +441,7 @@ def add_project_assets(
 
 
 def report_assets_add(result: dict) -> None:
-    typer.echo(f"Project: {result['project']}")
+    typer.echo(f"Story: {result['story']}")
     typer.echo(f"Archive Project Assets: {result['project_directory']}")
     typer.echo(f"Tier: {result['tier']}")
     if result["recipe"]:
@@ -472,20 +475,20 @@ def report_assets_add(result: dict) -> None:
 
 def list_project_assets(
     archive: Path,
-    project: str,
+    story: str,
     role: Optional[str] = None,
     tier: Optional[str] = None,
     verify: bool = False,
     layout: Optional[Layout] = None,
 ) -> dict:
-    """List Project Assets recorded in a Project's Archive manifest."""
+    """List Project Assets recorded in a Story's Archive manifest."""
     if tier is not None and tier not in ASSET_TIERS:
         raise ValueError(
             f"Unsupported asset tier '{tier}'. Pass --tier kept or --tier rebuildable."
         )
     role_prefix = "/".join(safe_subpath(role, "Asset role")) if role is not None else None
 
-    project_dir, _, entries = read_completed_asset_manifest(archive, project, layout)
+    project_dir, _, entries = read_completed_asset_manifest(archive, story, layout)
     filtered = []
     for entry in entries:
         if tier is not None and entry["tier"] != tier:
@@ -513,7 +516,7 @@ def list_project_assets(
                 verified_count += 1
 
     return {
-        "project": project,
+        "story": story,
         "project_directory": project_dir,
         "entries": filtered,
         "kept": sum(1 for item in filtered if item["tier"] == "kept"),
@@ -528,7 +531,7 @@ def list_project_assets(
 
 
 def report_assets_list(result: dict) -> None:
-    typer.echo(f"Project: {result['project']}")
+    typer.echo(f"Story: {result['story']}")
     typer.echo(f"Archive Project Assets: {result['project_directory']}")
     typer.echo(
         f"Assets: {len(result['entries'])} total "
@@ -566,31 +569,31 @@ def report_assets_list(result: dict) -> None:
 def checkout_project_assets(
     app_config: dict,
     archive: Path,
-    project: str,
+    story: str,
     working_location: Optional[str],
     direct_archive_access: bool,
     dry_run: bool,
 ) -> dict:
-    """Plan or create a checksum-verified Working Copy for one Project's archived assets."""
+    """Plan or create a checksum-verified Working Copy for one Story's archived Project Assets."""
     if direct_archive_access == bool(working_location):
         raise ValueError(
             "Choose exactly one mode: --working-location <name> or --direct-archive-access"
         )
 
     layout = config.get_layout(app_config)
-    project_dir, _, entries = read_completed_asset_manifest(archive, project, layout)
+    project_dir, _, entries = read_completed_asset_manifest(archive, story, layout)
     archived_entries = [entry for entry in entries if entry["archived"]]
     recipe_only_entries = [entry for entry in entries if not entry["archived"]]
 
     if not archived_entries:
         raise ValueError(
-            f"Project '{project}' contains no archived Project Assets to check out"
+            f"Story '{story}' contains no archived Project Assets to check out"
         )
 
     if direct_archive_access:
         return {
             "mode": "direct",
-            "project": project,
+            "story": story,
             "project_directory": project_dir,
             "files": len(archived_entries),
             "recipe_only": recipe_only_entries,
@@ -599,7 +602,7 @@ def checkout_project_assets(
 
     assert working_location is not None
     working_root = config.get_location(app_config, working_location)
-    destination = working_assets_directory(working_root, project, layout)
+    destination = working_assets_directory(working_root, story, layout)
 
     copy_entries = []
     reused_entries = []
@@ -634,7 +637,7 @@ def checkout_project_assets(
     total_bytes = sum(entry["byte_size"] for entry in archived_entries)
     plan: dict = {
         "mode": "checkout",
-        "project": project,
+        "story": story,
         "working_location": working_location,
         "destination": destination,
         "copy_entries": copy_entries,
@@ -688,14 +691,14 @@ def checkout_project_assets(
 def report_assets_checkout(result: dict) -> None:
     if result["mode"] == "direct":
         typer.echo("Direct Archive Access")
-        typer.echo(f"Project: {result['project']}")
+        typer.echo(f"Story: {result['story']}")
         typer.echo(f"Archived Project Assets: {result['project_directory']}")
         typer.echo(
             f"Files available: {result['files']} ({_format_bytes(result['total_bytes'])})"
         )
         typer.echo("Working Copy created: no")
     else:
-        typer.echo(f"Project: {result['project']}")
+        typer.echo(f"Story: {result['story']}")
         typer.echo(f"Working location: {result['working_location']}")
         typer.echo(f"Working Copy: {result['destination']}")
         typer.echo(f"Assets size: {_format_bytes(result['total_bytes'])}")
@@ -728,7 +731,7 @@ def report_assets_checkout(result: dict) -> None:
 def prepare_assets_cleanup(
     app_config: dict,
     archive: Path,
-    project: str,
+    story: str,
     working_location: str,
     resolve_project: Optional[str],
     adapter: Optional[Union[ResolveAdapter, Callable[[], ResolveAdapter]]],
@@ -738,7 +741,7 @@ def prepare_assets_cleanup(
     """Pass every Cleanup safety gate and return a deletion plan for a Project Assets Working Copy."""
     layout = config.get_layout(app_config)
     working_root = config.get_location(app_config, working_location)
-    target = working_assets_directory(working_root, project, layout)
+    target = working_assets_directory(working_root, story, layout)
 
     if _is_within(target, archive):
         raise ValueError(
@@ -747,10 +750,10 @@ def prepare_assets_cleanup(
     if not target.exists() or not target.is_dir():
         raise ValueError(f"Working Copy is unavailable: {target}")
 
-    _, _, entries = read_completed_asset_manifest(archive, project, layout)
+    _, _, entries = read_completed_asset_manifest(archive, story, layout)
     archived_entries = [entry for entry in entries if entry["archived"]]
     if not archived_entries:
-        raise ValueError(f"Project '{project}' contains no archived Project Assets")
+        raise ValueError(f"Story '{story}' contains no archived Project Assets")
 
     files = []
     planned_working_paths: set[Path] = set()
@@ -776,9 +779,9 @@ def prepare_assets_cleanup(
         and path.resolve(strict=False) not in planned_working_paths
     ]
 
-    resolve_name = resolve_project or project
+    resolve_name = resolve_project or story
     plan: dict = {
-        "project": project,
+        "story": story,
         "resolve_project": resolve_name,
         "working_location": working_location,
         "archive_root": archive,
@@ -846,7 +849,7 @@ def delete_assets_working_copy(plan: dict) -> dict:
 
 
 def report_assets_cleanup(plan: dict) -> None:
-    typer.echo(f"Project: {plan['project']}")
+    typer.echo(f"Story: {plan['story']}")
     typer.echo(f"Working Copy: {plan['target']}")
     typer.echo(f"Archive checksum verified: {len(plan['files'])} files")
     if plan["untouched"]:

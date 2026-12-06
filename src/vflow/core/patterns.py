@@ -1,3 +1,4 @@
+import fnmatch
 import re
 from typing import Optional
 from pathlib import Path
@@ -17,40 +18,24 @@ def _extract_number_from_filename(filename: str) -> Optional[int]:
 
 def _parse_range_pattern(pattern: str) -> tuple[Optional[str], Optional[int], Optional[int]]:
     """
-    Parse a range pattern like "C3317-C3351" or "3317-3351" or "C3317-3351".
-    Returns (prefix, start_num, end_num) or (None, None, None) if not a range.
+    Parse a clip range like "C3317-C3351" or "C3317-3351" into (prefix, start, end).
+
+    A range needs a letter prefix, so hyphenated dates such as "2026-11-24" stay
+    plain names. Returns (None, None, None) for anything that is not a range.
     """
-    # Pattern to match ranges like "C3317-C3351" or "3317-3351" or "C3317-3351"
-    # The pattern can have a prefix before the first number, and optionally before the second
-    pattern_upper = pattern.upper()
+    match = re.match(r"^([A-Z]+)(\d+)-([A-Z]*)(\d+)$", pattern.upper())
+    if not match:
+        return (None, None, None)
+    prefix, start, second_prefix, end = match.groups()
+    if second_prefix and second_prefix != prefix:
+        return (None, None, None)
+    start_num, end_num = int(start), int(end)
+    if start_num > end_num:
+        return (None, None, None)
+    return (prefix, start_num, end_num)
 
-    # Try pattern with prefix on both sides: "C3317-C3351"
-    range_match = re.match(r"^([A-Za-z]*?)(\d+)-([A-Za-z]*?)(\d+)$", pattern_upper)
-    if range_match:
-        prefix1 = range_match.group(1) if range_match.group(1) else None
-        prefix2 = range_match.group(3) if range_match.group(3) else None
 
-        # Use the prefix from the first number, but require both to match (or both be None)
-        if (prefix1 is None and prefix2 is None) or (prefix1 and prefix2 and prefix1 == prefix2):
-            prefix = prefix1
-            start_num = int(range_match.group(2))
-            end_num = int(range_match.group(4))
-
-            if start_num <= end_num:
-                return (prefix, start_num, end_num)
-
-    # Try pattern with no prefix: "3317-3351" or with prefix only on first: "C3317-3351"
-    # This regex allows digits after the dash, and will capture prefix from first number only
-    range_match = re.match(r"^([A-Za-z]*?)(\d+)-(\d+)$", pattern_upper)
-    if range_match:
-        prefix = range_match.group(1) if range_match.group(1) else None
-        start_num = int(range_match.group(2))
-        end_num = int(range_match.group(3))
-
-        if start_num <= end_num:
-            return (prefix, start_num, end_num)
-
-    return (None, None, None)  # Not a range
+GLOB_CHARACTERS = set("*?[")
 
 
 def _matches_pattern(pattern: str, filename: str) -> bool:
@@ -60,6 +45,10 @@ def _matches_pattern(pattern: str, filename: str) -> bool:
     """
     filename_lower = filename.lower()
     pattern_lower = pattern.lower()
+
+    # Shell globs such as "*.MOV" or "2026-11-24*", matched without regard to case
+    if GLOB_CHARACTERS & set(pattern):
+        return fnmatch.fnmatchcase(filename_lower, pattern_lower)
 
     # First, check if pattern is a range
     prefix, start_num, end_num = _parse_range_pattern(pattern)

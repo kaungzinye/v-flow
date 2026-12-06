@@ -87,7 +87,7 @@ def test_restore_directory_copies_and_verifies_files_without_changing_archive(
     tmp_path, monkeypatch
 ):
     archive, destination = _configure(tmp_path, monkeypatch)
-    source = archive / "Exports" / "Final Videos" / "Project"
+    source = archive / "3 Exports" / "2026-06_Iceland"
     _write(source / "final.mov", b"final-video")
     _write(source / "notes" / "delivery.txt", b"approved")
     before = {
@@ -118,7 +118,7 @@ def test_restore_file_to_explicit_file_destination_and_skips_verified_content(
     tmp_path, monkeypatch
 ):
     archive, destination_root = _configure(tmp_path, monkeypatch)
-    source = archive / "Exports" / "Graded Selects" / "Shoot" / "A001.mov"
+    source = archive / "3 Exports" / "2026-06_Iceland" / "Selects" / "A001.mov"
     destination = destination_root / "chosen-name.mov"
     _write(source, b"graded-select")
     _write(destination, b"graded-select")

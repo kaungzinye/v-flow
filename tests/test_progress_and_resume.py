@@ -150,7 +150,7 @@ def test_a_resumed_ingest_states_its_starting_point_and_copies_the_remainder(
     assert result.exit_code == 0, result.output
     assert "1 of 2 files verified; resuming." in result.output
     assert "1 copied, 1 already verified" in result.output
-    shoot = locations["archive"] / "Video" / "RAW" / "Shoot"
+    shoot = locations["archive"] / "1 Video" / "Shoot"
     assert sorted(path.name for path in shoot.glob("*.MP4")) == ["C0001.MP4", "C0002.MP4"]
 
 
@@ -176,7 +176,7 @@ def test_checkout_reports_progress_and_what_it_reuses(tmp_path, monkeypatch):
 def test_restore_reports_progress_and_what_it_skips(tmp_path, monkeypatch):
     locations = _configure(tmp_path, monkeypatch)
     _every_line(monkeypatch)
-    archived = locations["archive"] / "Video" / "RAW" / "Shoot"
+    archived = locations["archive"] / "1 Video" / "Shoot"
     _write(archived / "a.mov", b"first-file")
     _write(archived / "b.mov", b"second-file")
     destination = tmp_path / "restored"
@@ -198,7 +198,7 @@ def test_index_reports_hashing_and_resumes_from_a_partial_manifest(
 ):
     locations = _configure(tmp_path, monkeypatch)
     _every_line(monkeypatch)
-    folder = locations["archive"] / "Video" / "RAW" / "2019_Handmade"
+    folder = locations["archive"] / "1 Video" / "2019_Handmade"
     for name in ("C0001.MP4", "C0002.MP4", "C0003.MP4"):
         _write(folder / name, f"legacy-{name}".encode())
     original_entry = index_service.indexed_entry

@@ -128,24 +128,38 @@ def _manifest(project_dir: Path) -> dict:
     return json.loads((project_dir / ".vflow-manifest.json").read_text())
 
 
-def test_layout_project_assets_set_and_locations(tmp_path, monkeypatch):
+def test_layout_projects_set_and_locations(tmp_path, monkeypatch):
     _configure(tmp_path, monkeypatch)
 
     before = runner.invoke(app, ["locations"])
     assert before.exit_code == 0, before.output
-    assert "project_assets: Project Assets" in before.output
+    assert "projects: 4 Projects" in before.output
 
-    updated = runner.invoke(app, ["set", "layout.project_assets", "Media/Derived"])
+    updated = runner.invoke(app, ["set", "layout.projects", "Media/Projects"])
     assert updated.exit_code == 0, updated.output
-    assert "Set layout.project_assets = Media/Derived" in updated.output
+    assert "Set layout.projects = Media/Projects" in updated.output
 
     after = runner.invoke(app, ["locations"])
     assert after.exit_code == 0, after.output
-    assert "project_assets: Media/Derived" in after.output
+    assert "projects: Media/Projects" in after.output
 
-    unsafe = runner.invoke(app, ["set", "layout.project_assets", "../escape"])
+    unsafe = runner.invoke(app, ["set", "layout.projects", "../escape"])
     assert unsafe.exit_code == 1
-    assert "layout.project_assets must stay inside the Archive" in unsafe.output
+    assert "layout.projects must stay inside the Archive" in unsafe.output
+
+
+def test_assets_reject_a_story_name_outside_the_format(tmp_path, monkeypatch):
+    paths = _configure(tmp_path, monkeypatch)
+    source = _write(tmp_path / "local" / "clean.wav", b"clean")
+
+    for name in ("Enso Launch", "Library"):
+        result = runner.invoke(
+            app,
+            ["assets", "add", "--story", name, "-s", str(source), "-t", "kept"],
+        )
+        assert result.exit_code == 1, name
+        assert "YYYY-MM_Name" in result.output
+    assert not (paths["archive"] / "4 Projects").exists()
 
 
 def test_assets_add_kept_dry_run_and_archive_with_role_subfolders(tmp_path, monkeypatch):
@@ -160,8 +174,8 @@ def test_assets_add_kept_dry_run_and_archive_with_role_subfolders(tmp_path, monk
         [
             "assets",
             "add",
-            "--project",
-            "Enso Launch",
+            "--story",
+            "2026-03_Enso Launch",
             "--source",
             str(source),
             "--role",
@@ -174,15 +188,15 @@ def test_assets_add_kept_dry_run_and_archive_with_role_subfolders(tmp_path, monk
     assert dry.exit_code == 0, dry.output
     assert "Dry run complete" in dry.output
     assert "cleaned/voice_dehummed.wav" in dry.output
-    assert not (paths["archive"] / "Project Assets").exists()
+    assert not (paths["archive"] / "4 Projects").exists()
 
     run = runner.invoke(
         app,
         [
             "assets",
             "add",
-            "--project",
-            "Enso Launch",
+            "--story",
+            "2026-03_Enso Launch",
             "--source",
             str(source),
             "--role",
@@ -196,12 +210,12 @@ def test_assets_add_kept_dry_run_and_archive_with_role_subfolders(tmp_path, monk
     assert cleaned.read_bytes() == b"clean-audio-data"
     assert nested.read_bytes() == b"blurred-video"
 
-    project_dir = paths["archive"] / "Project Assets" / "Enso Launch"
+    project_dir = paths["archive"] / "4 Projects" / "2026-03_Enso Launch" / "Assets"
     assert (project_dir / "cleaned" / "voice_dehummed.wav").read_bytes() == b"clean-audio-data"
     assert (project_dir / "cleaned" / "nested" / "censored_cut.mov").read_bytes() == b"blurred-video"
 
     manifest = _manifest(project_dir)
-    assert manifest["project"] == "Enso Launch"
+    assert manifest["story"] == "2026-03_Enso Launch"
     assert manifest["checksum_algorithm"] == "sha256"
     by_rel = {entry["relative_path"]: entry for entry in manifest["files"]}
     assert sorted(by_rel) == [
@@ -223,8 +237,8 @@ def test_assets_add_kept_dry_run_and_archive_with_role_subfolders(tmp_path, monk
         [
             "assets",
             "add",
-            "-p",
-            "Enso Launch",
+            "--story",
+            "2026-03_Enso Launch",
             "-s",
             str(source),
             "-r",
@@ -243,8 +257,8 @@ def test_assets_add_kept_dry_run_and_archive_with_role_subfolders(tmp_path, monk
         [
             "assets",
             "add",
-            "-p",
-            "Enso Launch",
+            "--story",
+            "2026-03_Enso Launch",
             "-s",
             str(source),
             "-r",
@@ -271,8 +285,8 @@ def test_assets_add_rebuildable_records_recipe_and_supports_force_archive(
         [
             "assets",
             "add",
-            "-p",
-            "Enso Launch",
+            "--story",
+            "2026-03_Enso Launch",
             "-s",
             str(captions),
             "-r",
@@ -290,8 +304,8 @@ def test_assets_add_rebuildable_records_recipe_and_supports_force_archive(
         [
             "assets",
             "add",
-            "-p",
-            "Enso Launch",
+            "--story",
+            "2026-03_Enso Launch",
             "-s",
             str(captions),
             "-r",
@@ -309,8 +323,8 @@ def test_assets_add_rebuildable_records_recipe_and_supports_force_archive(
         [
             "assets",
             "add",
-            "-p",
-            "Enso Launch",
+            "--story",
+            "2026-03_Enso Launch",
             "-s",
             str(captions),
             "-r",
@@ -336,7 +350,7 @@ def test_assets_add_rebuildable_records_recipe_and_supports_force_archive(
     assert recorded.exit_code == 0, recorded.output
     assert "1 recorded (not copied)" in recorded.output
 
-    project_dir = paths["archive"] / "Project Assets" / "Enso Launch"
+    project_dir = paths["archive"] / "4 Projects" / "2026-03_Enso Launch" / "Assets"
     assert not (project_dir / "renders" / "captions_r13.mov").exists()
     entry = _manifest(project_dir)["files"][0]
     assert entry["tier"] == "rebuildable"
@@ -357,8 +371,8 @@ def test_assets_add_rebuildable_records_recipe_and_supports_force_archive(
         [
             "assets",
             "add",
-            "-p",
-            "Enso Launch",
+            "--story",
+            "2026-03_Enso Launch",
             "-s",
             str(cta),
             "-r",
@@ -390,7 +404,7 @@ def test_assets_list_filters_and_verifies_checksums(tmp_path, monkeypatch):
     assert (
         runner.invoke(
             app,
-            ["assets", "add", "-p", "Demo", "-s", str(cleaned), "-r", "cleaned", "-t", "kept"],
+            ["assets", "add", "--story", "2026-01_Demo", "-s", str(cleaned), "-r", "cleaned", "-t", "kept"],
         ).exit_code
         == 0
     )
@@ -400,8 +414,8 @@ def test_assets_list_filters_and_verifies_checksums(tmp_path, monkeypatch):
             [
                 "assets",
                 "add",
-                "-p",
-                "Demo",
+                "--story",
+                "2026-01_Demo",
                 "-s",
                 str(captions),
                 "-r",
@@ -415,7 +429,7 @@ def test_assets_list_filters_and_verifies_checksums(tmp_path, monkeypatch):
         == 0
     )
 
-    listed = runner.invoke(app, ["assets", "list", "-p", "Demo", "--verify"])
+    listed = runner.invoke(app, ["assets", "list", "--story", "2026-01_Demo", "--verify"])
     assert listed.exit_code == 0, listed.output
     assert "2 total (1 kept, 1 rebuildable, 1 archived, 1 recipe-only" in listed.output
     assert "cleaned/clean.wav" in listed.output
@@ -423,16 +437,16 @@ def test_assets_list_filters_and_verifies_checksums(tmp_path, monkeypatch):
     assert "recipe: render captions" in listed.output
     assert "Archive checksums verified: 1" in listed.output
 
-    only_renders = runner.invoke(app, ["assets", "list", "-p", "Demo", "--role", "renders"])
+    only_renders = runner.invoke(app, ["assets", "list", "--story", "2026-01_Demo", "--role", "renders"])
     assert only_renders.exit_code == 0, only_renders.output
     assert "renders/captions.mov" in only_renders.output
     assert "cleaned/clean.wav" not in only_renders.output
 
     # Corrupting an archived asset causes --verify to fail.
-    (paths["archive"] / "Project Assets" / "Demo" / "cleaned" / "clean.wav").write_bytes(
+    (paths["archive"] / "4 Projects" / "2026-01_Demo" / "Assets" / "cleaned" / "clean.wav").write_bytes(
         b"corrupt"
     )
-    failed = runner.invoke(app, ["assets", "list", "-p", "Demo", "--verify"])
+    failed = runner.invoke(app, ["assets", "list", "--story", "2026-01_Demo", "--verify"])
     assert failed.exit_code == 1
     assert "size mismatch" in failed.output or "checksum mismatch" in failed.output
 
@@ -445,7 +459,7 @@ def test_assets_checkout_and_cleanup_safety_gates(tmp_path, monkeypatch):
     assert (
         runner.invoke(
             app,
-            ["assets", "add", "-p", "Film", "-s", str(cleaned), "-r", "cleaned", "-t", "kept"],
+            ["assets", "add", "--story", "2026-02_Film", "-s", str(cleaned), "-r", "cleaned", "-t", "kept"],
         ).exit_code
         == 0
     )
@@ -455,8 +469,8 @@ def test_assets_checkout_and_cleanup_safety_gates(tmp_path, monkeypatch):
             [
                 "assets",
                 "add",
-                "-p",
-                "Film",
+                "--story",
+                "2026-02_Film",
                 "-s",
                 str(captions),
                 "-r",
@@ -472,16 +486,16 @@ def test_assets_checkout_and_cleanup_safety_gates(tmp_path, monkeypatch):
 
     # Dry-run checkout creates nothing.
     dry_co = runner.invoke(
-        app, ["assets", "checkout", "-p", "Film", "-l", "work_ssd", "--dry-run"]
+        app, ["assets", "checkout", "--story", "2026-02_Film", "-l", "work_ssd", "--dry-run"]
     )
     assert dry_co.exit_code == 0, dry_co.output
     assert "1 files would be copied" in dry_co.output
     assert "Recipe-only rebuildable assets not copied: 1" in dry_co.output
-    working_dir = paths["work_ssd"] / "Project Assets" / "Film"
+    working_dir = paths["work_ssd"] / "4 Projects" / "2026-02_Film" / "Assets"
     assert not working_dir.exists()
 
     # Real checkout copies archived asset preserving role subfolder.
-    co = runner.invoke(app, ["assets", "checkout", "-p", "Film", "-l", "work_ssd"])
+    co = runner.invoke(app, ["assets", "checkout", "--story", "2026-02_Film", "-l", "work_ssd"])
     assert co.exit_code == 0, co.output
     assert (working_dir / "cleaned" / "voice.wav").read_bytes() == b"cleaned-voice"
     assert not (working_dir / "renders" / "captions.mov").exists()
@@ -493,7 +507,7 @@ def test_assets_checkout_and_cleanup_safety_gates(tmp_path, monkeypatch):
     adapter = FakeAssetsResolveAdapter()
     monkeypatch.setattr(vflow_main, "get_resolve_adapter", lambda: adapter)
     dry_clean = runner.invoke(
-        app, ["assets", "cleanup", "-p", "Film", "-l", "work_ssd", "--dry-run"]
+        app, ["assets", "cleanup", "--story", "2026-02_Film", "-l", "work_ssd", "--dry-run"]
     )
     assert dry_clean.exit_code == 0, dry_clean.output
     assert adapter.validate_calls[-1][2] is False
@@ -501,7 +515,7 @@ def test_assets_checkout_and_cleanup_safety_gates(tmp_path, monkeypatch):
 
     # Cleanup without --confirm stops in non-TTY mode and names --confirm.
     no_confirm = runner.invoke(
-        app, ["assets", "cleanup", "-p", "Film", "-l", "work_ssd"]
+        app, ["assets", "cleanup", "--story", "2026-02_Film", "-l", "work_ssd"]
     )
     assert no_confirm.exit_code == 1
     assert "--confirm" in no_confirm.output
@@ -511,7 +525,7 @@ def test_assets_checkout_and_cleanup_safety_gates(tmp_path, monkeypatch):
     bad_adapter = FakeAssetsResolveAdapter(relink_succeeds=False)
     monkeypatch.setattr(vflow_main, "get_resolve_adapter", lambda: bad_adapter)
     blocked = runner.invoke(
-        app, ["assets", "cleanup", "-p", "Film", "-l", "work_ssd", "--confirm"]
+        app, ["assets", "cleanup", "--story", "2026-02_Film", "-l", "work_ssd", "--confirm"]
     )
     assert blocked.exit_code == 1
     assert "Resolve validation gate failed" in blocked.output
@@ -521,14 +535,14 @@ def test_assets_checkout_and_cleanup_safety_gates(tmp_path, monkeypatch):
     good_adapter = FakeAssetsResolveAdapter()
     monkeypatch.setattr(vflow_main, "get_resolve_adapter", lambda: good_adapter)
     cleaned_up = runner.invoke(
-        app, ["assets", "cleanup", "-p", "Film", "-l", "work_ssd", "--confirm"]
+        app, ["assets", "cleanup", "--story", "2026-02_Film", "-l", "work_ssd", "--confirm"]
     )
     assert cleaned_up.exit_code == 0, cleaned_up.output
     assert good_adapter.validate_calls[-1][2] is True
     assert not (working_dir / "cleaned" / "voice.wav").exists()
     assert untracked.read_bytes() == b"scratch"
     assert (
-        paths["archive"] / "Project Assets" / "Film" / "cleaned" / "voice.wav"
+        paths["archive"] / "4 Projects" / "2026-02_Film" / "Assets" / "cleaned" / "voice.wav"
     ).read_bytes() == b"cleaned-voice"
 
 
@@ -634,7 +648,7 @@ def test_assets_prune_lists_and_deletes_only_unused_local_files(tmp_path, monkey
     assert r13.read_bytes() == b"active-r13"
 
     # Pruning refuses any folder inside the Archive.
-    archive_dir = paths["archive"] / "Project Assets" / "Enso Launch"
+    archive_dir = paths["archive"] / "4 Projects" / "2026-03_Enso Launch" / "Assets"
     archive_dir.mkdir(parents=True)
     refused = runner.invoke(
         app, ["assets", "prune", "-p", "Enso Launch", "-s", str(archive_dir)]
@@ -647,12 +661,12 @@ def test_finish_reports_archived_recorded_and_untracked_project_assets(
     tmp_path, monkeypatch
 ):
     paths = _configure(tmp_path, monkeypatch)
-    project = "Enso Launch"
+    project = "2026-03_Enso Launch"
 
-    # Retained Final Video.
-    _write(paths["exports"] / "Final Videos" / project / "final.mov", b"final-video")
+    # Archived Story export.
+    _write(paths["exports"] / project / "final.mov", b"final-video")
     _write(
-        paths["archive"] / "Exports" / "Final Videos" / project / "final.mov",
+        paths["archive"] / "3 Exports" / project / "final.mov",
         b"final-video",
     )
 
@@ -660,7 +674,7 @@ def test_finish_reports_archived_recorded_and_untracked_project_assets(
     card = tmp_path / "CARD"
     _write(card / "C0001.MP4", b"camera-original")
     assert runner.invoke(app, ["ingest", "-s", str(card), "-n", "ShootA"]).exit_code == 0
-    camera_clip = paths["archive"] / "Video" / "RAW" / "ShootA" / "C0001.MP4"
+    camera_clip = paths["archive"] / "1 Video" / "ShootA" / "C0001.MP4"
 
     # Add one kept asset and one rebuildable asset, plus leave one untracked local asset.
     cleaned_src = _write(tmp_path / "local" / "cleaned.wav", b"cleaned-audio")
@@ -670,7 +684,7 @@ def test_finish_reports_archived_recorded_and_untracked_project_assets(
     assert (
         runner.invoke(
             app,
-            ["assets", "add", "-p", project, "-s", str(cleaned_src), "-r", "cleaned", "-t", "kept"],
+            ["assets", "add", "--story", project, "-s", str(cleaned_src), "-r", "cleaned", "-t", "kept"],
         ).exit_code
         == 0
     )
@@ -680,7 +694,7 @@ def test_finish_reports_archived_recorded_and_untracked_project_assets(
             [
                 "assets",
                 "add",
-                "-p",
+                "--story",
                 project,
                 "-s",
                 str(captions_src),
@@ -695,14 +709,14 @@ def test_finish_reports_archived_recorded_and_untracked_project_assets(
         == 0
     )
 
-    archived_cleaned = paths["archive"] / "Project Assets" / project / "cleaned" / "cleaned.wav"
+    archived_cleaned = paths["archive"] / "4 Projects" / project / "Assets" / "cleaned" / "cleaned.wav"
 
     # Dry-run finish reports manifest without calling Resolve.
     def unexpected_adapter():
         raise AssertionError("dry run called Resolve")
 
     monkeypatch.setattr(vflow_main, "get_resolve_adapter", unexpected_adapter)
-    dry_finish = runner.invoke(app, ["finish", "-p", project, "--dry-run"])
+    dry_finish = runner.invoke(app, ["finish", "--story", project, "--dry-run"])
     assert dry_finish.exit_code == 0, dry_finish.output
     assert "Project Assets manifest: 2 total (1 kept, 1 rebuildable" in dry_finish.output
 
@@ -712,7 +726,7 @@ def test_finish_reports_archived_recorded_and_untracked_project_assets(
         used_paths={camera_clip, archived_cleaned, captions_src, untracked_src},
     )
     monkeypatch.setattr(vflow_main, "get_resolve_adapter", lambda: adapter)
-    result = runner.invoke(app, ["finish", "-p", project])
+    result = runner.invoke(app, ["finish", "--story", project])
 
     assert result.exit_code == 0, result.output
     assert "Project Assets used and archived: 1" in result.output
@@ -726,7 +740,7 @@ def test_assets_custom_layout_direct_access_and_skip_resolve_cleanup(tmp_path, m
     paths = _configure(
         tmp_path,
         monkeypatch,
-        layout={"project_assets": "Media/Derived"},
+        layout={"projects": "Media/Projects"},
         reserve_gb=10**6,
     )
     source = tmp_path / "conforms"
@@ -738,8 +752,8 @@ def test_assets_custom_layout_direct_access_and_skip_resolve_cleanup(tmp_path, m
         [
             "assets",
             "add",
-            "-p",
-            "CustomProj",
+            "--story",
+            "2026-04_CustomProj",
             "-s",
             str(source),
             "-r",
@@ -751,31 +765,31 @@ def test_assets_custom_layout_direct_access_and_skip_resolve_cleanup(tmp_path, m
         ],
     )
     assert added.exit_code == 0, added.output
-    archived = paths["archive"] / "Media" / "Derived" / "CustomProj" / "conforms" / "clip_30fps.mov"
+    archived = paths["archive"] / "Media" / "Projects" / "2026-04_CustomProj" / "Assets" / "conforms" / "clip_30fps.mov"
     assert archived.read_bytes() == b"conformed-clip"
     assert not (archived.parent / "ignored_other.mov").exists()
 
     # Direct archive access reports the custom layout path and creates no Working Copy.
     direct = runner.invoke(
-        app, ["assets", "checkout", "-p", "CustomProj", "--direct-archive-access"]
+        app, ["assets", "checkout", "--story", "2026-04_CustomProj", "--direct-archive-access"]
     )
     assert direct.exit_code == 0, direct.output
     assert "Direct Archive Access" in direct.output
-    assert str(paths["archive"] / "Media" / "Derived" / "CustomProj") in direct.output
+    assert str(paths["archive"] / "Media" / "Projects" / "2026-04_CustomProj" / "Assets") in direct.output
 
     # Laptop checkout respects free-space reserve gate.
     laptop_blocked = runner.invoke(
-        app, ["assets", "checkout", "-p", "CustomProj", "-l", "laptop"]
+        app, ["assets", "checkout", "--story", "2026-04_CustomProj", "-l", "laptop"]
     )
     assert laptop_blocked.exit_code == 1
     assert "Laptop capacity gate failed" in laptop_blocked.output
 
     # SSD checkout uses custom layout subpath and --skip-resolve-validation bypasses Resolve only.
     ssd_co = runner.invoke(
-        app, ["assets", "checkout", "-p", "CustomProj", "-l", "work_ssd"]
+        app, ["assets", "checkout", "--story", "2026-04_CustomProj", "-l", "work_ssd"]
     )
     assert ssd_co.exit_code == 0, ssd_co.output
-    working_file = paths["work_ssd"] / "Media" / "Derived" / "CustomProj" / "conforms" / "clip_30fps.mov"
+    working_file = paths["work_ssd"] / "Media" / "Projects" / "2026-04_CustomProj" / "Assets" / "conforms" / "clip_30fps.mov"
     assert working_file.read_bytes() == b"conformed-clip"
 
     def unavailable():
@@ -783,7 +797,7 @@ def test_assets_custom_layout_direct_access_and_skip_resolve_cleanup(tmp_path, m
 
     monkeypatch.setattr(vflow_main, "get_resolve_adapter", unavailable)
     blocked = runner.invoke(
-        app, ["assets", "cleanup", "-p", "CustomProj", "-l", "work_ssd", "--confirm"]
+        app, ["assets", "cleanup", "--story", "2026-04_CustomProj", "-l", "work_ssd", "--confirm"]
     )
     assert blocked.exit_code == 1
     assert "Resolve unavailable" in blocked.output
@@ -793,8 +807,8 @@ def test_assets_custom_layout_direct_access_and_skip_resolve_cleanup(tmp_path, m
         [
             "assets",
             "cleanup",
-            "-p",
-            "CustomProj",
+            "--story",
+            "2026-04_CustomProj",
             "-l",
             "work_ssd",
             "--skip-resolve-validation",

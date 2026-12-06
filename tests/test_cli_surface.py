@@ -31,3 +31,27 @@ def test_removed_backup_deletion_flags_are_absent() -> None:
     assert verify_help.exit_code == 0, verify_help.output
     assert "--delete-source" not in backup_help.output
     assert "--allow-delete" not in verify_help.output
+
+
+def test_archive_help_names_the_story_options() -> None:
+    result = runner.invoke(app, ["archive", "--help"])
+
+    assert result.exit_code == 0, result.output
+    for option in ("--story", "--file", "--loose", "--dry-run"):
+        assert option in result.output
+    for retired in ("--type", "--shoot", "--project"):
+        assert retired not in result.output
+
+
+def test_relink_is_a_command() -> None:
+    result = runner.invoke(app, ["relink", "--help"])
+
+    assert result.exit_code == 0, result.output
+    for option in ("--map", "--project", "--all-projects", "--dry-run"):
+        assert option in result.output
+
+
+def test_verify_backup_offers_checksums() -> None:
+    result = runner.invoke(app, ["verify-backup", "--help"])
+
+    assert "--checksum" in result.output

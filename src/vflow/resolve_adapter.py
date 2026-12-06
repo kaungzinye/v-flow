@@ -54,6 +54,9 @@ class ResolveAdapter(Protocol):
     def list_project_timeline_media(self, project_name: str) -> dict:
         """List media file paths used by any timeline in a Resolve Project."""
 
+    def list_projects(self) -> list[str]:
+        """Name every Resolve project in the current Project Library folder."""
+
 
 class DaVinciResolveAdapter:
     """Use Resolve's supported project-level scripting API."""
@@ -139,7 +142,8 @@ class DaVinciResolveAdapter:
         }
         archive_paths = set(normalized_map.values())
         linked_to_working = []
-        confirmed = 0
+        matched_sources = []
+        confirmed_paths = []
         for item in self._media_pool_items(root):
             properties = item.GetClipProperty() or {}
             value = properties.get("File Path") if isinstance(properties, dict) else None
@@ -148,13 +152,17 @@ class DaVinciResolveAdapter:
             current = Path(value).resolve(strict=False)
             if current in normalized_map:
                 linked_to_working.append((item, normalized_map[current]))
+                matched_sources.append(str(current))
             elif current in archive_paths and current.is_file():
-                confirmed += 1
+                confirmed_paths.append(str(current))
+        confirmed = len(confirmed_paths)
 
         if linked_to_working and not allow_relink:
             return {
                 "checked": confirmed + len(linked_to_working),
                 "confirmed": confirmed,
+                "confirmed_paths": confirmed_paths,
+                "matched_sources": matched_sources,
                 "relinked": 0,
                 "pending_relinks": [
                     str(destination) for _, destination in linked_to_working
@@ -184,6 +192,8 @@ class DaVinciResolveAdapter:
         return {
             "checked": confirmed + len(linked_to_working),
             "confirmed": confirmed,
+            "confirmed_paths": confirmed_paths,
+            "matched_sources": matched_sources,
             "relinked": relinked,
             "pending_relinks": [],
             "unresolved": unresolved,
@@ -227,6 +237,10 @@ class DaVinciResolveAdapter:
                 path: sorted(names) for path, names in usage_by_path.items()
             },
         }
+
+
+    def list_projects(self) -> list[str]:
+        return [str(name) for name in self._project_manager.GetProjectListInCurrentFolder() or []]
 
 
 def get_resolve_adapter() -> ResolveAdapter:

@@ -137,3 +137,78 @@ def test_adapter_loads_from_configured_modules_and_lists_timeline_media(monkeypa
         used_audio.resolve(strict=False),
     }
     assert usage["usage_by_path"][used_video.resolve(strict=False)] == ["Main Edit"]
+
+
+def test_adapter_reports_matched_and_confirmed_paths_and_lists_projects(monkeypatch, tmp_path):
+    old = tmp_path / "old" / "A001.mov"
+    new = tmp_path / "new" / "A001.mov"
+    kept = tmp_path / "new" / "A002.mov"
+    new.parent.mkdir()
+    new.write_bytes(b"a")
+    kept.write_bytes(b"b")
+
+    class FakeMediaPoolItem:
+        def __init__(self, path: Path):
+            self.path = path
+
+        def GetClipProperty(self):
+            return {"File Path": str(self.path)}
+
+    items = [FakeMediaPoolItem(old), FakeMediaPoolItem(kept)]
+    relink_calls = []
+
+    class FakeFolder:
+        def GetClipList(self):
+            return items
+
+        def GetSubFolderList(self):
+            return []
+
+    class FakeMediaPool:
+        def GetRootFolder(self):
+            return FakeFolder()
+
+        def RelinkClips(self, clips, folder):
+            relink_calls.append((clips, folder))
+            for clip in clips:
+                clip.path = Path(folder) / clip.path.name
+            return True
+
+    class FakeProject:
+        def GetName(self):
+            return "Iceland"
+
+        def GetMediaPool(self):
+            return FakeMediaPool()
+
+    class FakeProjectManager:
+        def GetCurrentProject(self):
+            return FakeProject()
+
+        def LoadProject(self, name):
+            return None
+
+        def GetProjectListInCurrentFolder(self):
+            return ["Iceland", "Year End"]
+
+    class FakeResolve:
+        def GetProjectManager(self):
+            return FakeProjectManager()
+
+    monkeypatch.setitem(
+        sys.modules, "DaVinciResolveScript", types.SimpleNamespace(scriptapp=lambda app: FakeResolve())
+    )
+    monkeypatch.setattr(resolve_adapter, "_configure_resolve_environment", lambda: None)
+    adapter = resolve_adapter.DaVinciResolveAdapter()
+
+    assert adapter.list_projects() == ["Iceland", "Year End"]
+
+    preview = adapter.validate_project_media("Iceland", {old: new, tmp_path / "x.mov": kept}, allow_relink=False)
+    assert preview["matched_sources"] == [str(old.resolve())]
+    assert preview["confirmed_paths"] == [str(kept.resolve())]
+    assert relink_calls == []
+
+    result = adapter.validate_project_media("Iceland", {old: new}, allow_relink=True)
+    assert result["relinked"] == 1
+    assert result["matched_sources"] == [str(old.resolve())]
+    assert items[0].path == new.resolve()

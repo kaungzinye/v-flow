@@ -15,7 +15,7 @@ def test_list_backups_on_simple_tree(tmp_path, monkeypatch):
     reports them in the output.
     """
     archive_root = tmp_path / "archive"
-    base = archive_root / "Video" / "RAW" / "Desktop_Ingest"
+    base = archive_root / "1 Video" / "Desktop_Ingest"
     (base / "BackupA").mkdir(parents=True)
     (base / "BackupB").mkdir(parents=True)
 
@@ -39,7 +39,7 @@ def test_list_backups_on_simple_tree(tmp_path, monkeypatch):
         [
             "list-backups",
             "--subpath",
-            "Video/RAW/Desktop_Ingest",
+            "1 Video/Desktop_Ingest",
         ],
     )
 

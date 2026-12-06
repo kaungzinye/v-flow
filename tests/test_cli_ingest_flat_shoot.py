@@ -41,7 +41,7 @@ def _write(path: Path, content: bytes) -> None:
 
 
 def _shoot(archive: Path, name: str) -> Path:
-    return archive / "Video" / "RAW" / name
+    return archive / "1 Video" / name
 
 
 def _manifest(shoot: Path) -> dict:
@@ -274,7 +274,7 @@ def test_already_archived_content_is_deduplicated_across_shoots(tmp_path, monkey
     skipped = _manifest(tuesday)["deduplicated"]
     assert len(skipped) == 1
     assert skipped[0]["source_relative_path"] == "C0009.MP4"
-    assert skipped[0]["existing_location"] == "Video/RAW/Monday/C0001.MP4"
+    assert skipped[0]["existing_location"] == "1 Video/Monday/C0001.MP4"
 
 
 def test_same_name_with_different_content_lands_suffixed(tmp_path, monkeypatch):
