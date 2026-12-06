@@ -4,7 +4,7 @@ Move footage and photos between camera cards, long-term storage, and editing dri
 
 ## Wait, what does it do?
 
-v-flow is a CLI for people who shoot a lot of video and photos. It copies your camera card into a protected archive and proves the copy with checksums. It puts temporary copies on your editing SSD, saves finished videos and DaVinci Resolve backups, and deletes an editing copy only after verifying the archived original. Nothing is ever moved or deleted as a side effect of anything else.
+v-flow is a CLI for people who shoot a lot of video and photos. It copies your camera card into a protected archive and proves the copy with checksums. It puts temporary copies on your editing SSD, tracks derived Project Assets (either copied as kept files or recorded with rebuild recipes), saves finished videos and DaVinci Resolve backups, and deletes an editing copy only after verifying the archived original. Nothing is ever moved or deleted as a side effect of anything else.
 
 You can drive it from the terminal, or just talk to Claude Code, Codex, or Cursor. The bundled skill teaches your agent the whole workflow.
 
@@ -46,6 +46,14 @@ Put a Shoot on your editing drive, and clean it up when you're done (cleanup ver
 ```bash
 v-flow checkout --shoot "2026-08-02_Ingest" --working-location work_ssd
 v-flow cleanup  --shoot "2026-08-02_Ingest" --working-location work_ssd --project "Summer Film" --confirm
+```
+
+Archive derived Project Assets under a role subfolder, record rebuildable renders with a recipe, or prune superseded local files no Resolve timeline uses:
+
+```bash
+v-flow assets add --project "Summer Film" --source "./cleaned" --role cleaned --tier kept
+v-flow assets add --project "Summer Film" --source "./remotion/captions.mov" --role renders --tier rebuildable --recipe "npx remotion render Captions" --tool remotion --composition Captions
+v-flow assets prune --project "Summer Film" --source "./remotion"
 ```
 
 Or skip the flags entirely and ask your agent:

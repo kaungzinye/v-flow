@@ -1,8 +1,33 @@
 from __future__ import annotations
 
+import os
+import sys
 from collections import defaultdict
 from pathlib import Path
 from typing import Protocol
+
+
+MACOS_RESOLVE_SCRIPT_API = (
+    "/Library/Application Support/Blackmagic Design/DaVinci Resolve/Developer/Scripting"
+)
+MACOS_RESOLVE_SCRIPT_LIB = (
+    "/Applications/DaVinci Resolve/DaVinci Resolve.app/Contents/Libraries/Fusion/fusionscript.so"
+)
+
+
+def _configure_resolve_environment() -> None:
+    """Populate standard macOS Resolve scripting paths when env vars are missing."""
+    if sys.platform == "darwin":
+        if not os.environ.get("RESOLVE_SCRIPT_API"):
+            os.environ["RESOLVE_SCRIPT_API"] = MACOS_RESOLVE_SCRIPT_API
+        if not os.environ.get("RESOLVE_SCRIPT_LIB"):
+            os.environ["RESOLVE_SCRIPT_LIB"] = MACOS_RESOLVE_SCRIPT_LIB
+
+    api_path = os.environ.get("RESOLVE_SCRIPT_API")
+    if api_path:
+        modules_dir = str(Path(api_path) / "Modules")
+        if modules_dir not in sys.path:
+            sys.path.append(modules_dir)
 
 
 class ResolveUnavailableError(RuntimeError):
@@ -26,17 +51,27 @@ class ResolveAdapter(Protocol):
     ) -> dict:
         """Confirm or relink Project media before removing a Working Copy."""
 
+    def list_project_timeline_media(self, project_name: str) -> dict:
+        """List media file paths used by any timeline in a Resolve Project."""
+
 
 class DaVinciResolveAdapter:
     """Use Resolve's supported project-level scripting API."""
 
     def __init__(self) -> None:
+        _configure_resolve_environment()
         try:
             import DaVinciResolveScript as resolve_script
-        except ImportError as error:
+        except (ImportError, OSError) as error:
+            api_path = os.environ.get("RESOLVE_SCRIPT_API") or "unset"
+            lib_path = os.environ.get("RESOLVE_SCRIPT_LIB") or "unset"
+            python_version = (
+                f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+            )
             raise ResolveUnavailableError(
-                "Resolve access failed: DaVinciResolveScript is unavailable. "
-                "Enable external scripting in Resolve and configure its Developer/Scripting modules."
+                f"Resolve access failed: DaVinciResolveScript is unavailable under Python {python_version} "
+                f"({error}). Enable external scripting in Resolve and check RESOLVE_SCRIPT_API ({api_path}) "
+                f"and RESOLVE_SCRIPT_LIB ({lib_path})."
             ) from error
 
         resolve = resolve_script.scriptapp("Resolve")
@@ -50,6 +85,16 @@ class DaVinciResolveAdapter:
                 "Resolve access failed: the current Project Library is unavailable."
             )
         self._project_manager = project_manager
+
+    def _load_project(self, project_name: str, context: str):
+        project = self._project_manager.GetCurrentProject()
+        if project is None or project.GetName() != project_name:
+            project = self._project_manager.LoadProject(project_name)
+        if project is None:
+            raise ValueError(
+                f"{context}: Project '{project_name}' is unavailable"
+            )
+        return project
 
     def export_project_backup(
         self,
@@ -79,13 +124,7 @@ class DaVinciResolveAdapter:
         path_map: dict[Path, Path],
         allow_relink: bool = True,
     ) -> dict:
-        project = self._project_manager.GetCurrentProject()
-        if project is None or project.GetName() != project_name:
-            project = self._project_manager.LoadProject(project_name)
-        if project is None:
-            raise ValueError(
-                f"Resolve validation failed: Project '{project_name}' is unavailable"
-            )
+        project = self._load_project(project_name, "Resolve validation failed")
 
         media_pool = project.GetMediaPool()
         root = media_pool.GetRootFolder() if media_pool is not None else None
@@ -148,6 +187,45 @@ class DaVinciResolveAdapter:
             "relinked": relinked,
             "pending_relinks": [],
             "unresolved": unresolved,
+        }
+
+    def list_project_timeline_media(self, project_name: str) -> dict:
+        project = self._load_project(project_name, "Resolve inspection failed")
+        timeline_count = int(project.GetTimelineCount() or 0)
+        timelines: list[str] = []
+        usage_by_path: dict[Path, set[str]] = defaultdict(set)
+
+        for idx in range(1, timeline_count + 1):
+            timeline = project.GetTimelineByIndex(idx)
+            if timeline is None:
+                continue
+            timeline_name = timeline.GetName() or f"Timeline {idx}"
+            timelines.append(timeline_name)
+            for track_type in ("video", "audio", "subtitle"):
+                track_count = int(timeline.GetTrackCount(track_type) or 0)
+                for track_idx in range(1, track_count + 1):
+                    for item in timeline.GetItemListInTrack(track_type, track_idx) or []:
+                        media_pool_item = item.GetMediaPoolItem()
+                        if media_pool_item is None:
+                            continue
+                        properties = media_pool_item.GetClipProperty() or {}
+                        value = (
+                            properties.get("File Path")
+                            if isinstance(properties, dict)
+                            else None
+                        )
+                        if not value:
+                            continue
+                        resolved = Path(value).resolve(strict=False)
+                        usage_by_path[resolved].add(timeline_name)
+
+        return {
+            "project": project_name,
+            "timelines": timelines,
+            "used_paths": set(usage_by_path.keys()),
+            "usage_by_path": {
+                path: sorted(names) for path, names in usage_by_path.items()
+            },
         }
 
 

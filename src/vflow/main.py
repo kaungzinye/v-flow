@@ -4,6 +4,20 @@ from pathlib import Path
 from typing import Optional
 from . import config
 from . import prompts
+from .assets_service import (
+    add_project_assets,
+    checkout_project_assets,
+    delete_assets_working_copy,
+    delete_pruned_assets,
+    inspect_prunable_assets,
+    list_project_assets,
+    prepare_assets_cleanup,
+    report_assets_add,
+    report_assets_checkout,
+    report_assets_cleanup,
+    report_assets_list,
+    report_assets_prune,
+)
 from .checkout_service import checkout_shoot, report_checkout
 from .cleanup_service import delete_working_copy, prepare_cleanup, report_cleanup
 from .doctor_service import diagnose, report_doctor
@@ -15,6 +29,11 @@ from .restore_service import report_restore, restore_archive_asset
 from .shoot_manifest import safe_subpath
 
 app = typer.Typer()
+assets_app = typer.Typer(
+    help="Manage derived Project Assets: add kept or rebuildable assets, list them, "
+    "check out and clean up Working Copies, and prune unused local versions."
+)
+app.add_typer(assets_app, name="assets")
 
 from . import actions
 
@@ -27,6 +46,7 @@ def ingest(
     auto: bool = typer.Option(False, "--auto", "-a", help="Automatically infer the Shoot and Collection name from file dates. Creates date range if spanning multiple days."),
     files: list[str] = typer.Option(None, "--files", help="Optional: Specific filenames, patterns, or ranges to ingest (e.g., 'C3317' or 'DSC00811-DSC00842'). Can specify multiple times. If omitted, ingests all files."),
     include_all: bool = typer.Option(False, "--include-all", help="Also preserve non-footage card files inside a hidden folder in the Shoot."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Preview selected files and archive destinations without writing."),
     merge_into: list[str] = typer.Option(
         None,
         "--merge-into",
@@ -79,6 +99,7 @@ def ingest(
         layout=config.get_layout(app_config),
         merge_into=list(merge_into or []),
         no_merge=no_merge,
+        dry_run=dry_run,
     )
 
 
@@ -389,6 +410,7 @@ def finish(
             project,
             adapter,
             dry_run=dry_run,
+            layout=config.get_layout(app_config),
         )
     except (OSError, ResolveUnavailableError, ValueError) as error:
         typer.echo(str(error), err=True)
@@ -692,6 +714,7 @@ def set_config(
       v-flow set exports "/Volumes/Work/Exports"
       v-flow set working.travel_ssd "/Volumes/Travel/Working Copies"
       v-flow set layout.footage_raw "Video/RAW"
+      v-flow set layout.project_assets "Project Assets"
     """
     app_config = config.load_config()
 
@@ -718,7 +741,7 @@ def set_config(
     else:
         typer.echo(
             f"Unknown key '{key}'. Use archive, exports, working.<name>, "
-            "layout.footage_raw, layout.photo_raw, or settings.<name>.",
+            "layout.footage_raw, layout.photo_raw, layout.project_assets, or settings.<name>.",
             err=True,
         )
         raise typer.Exit(code=1)
@@ -768,6 +791,351 @@ def make_config(
         
     typer.echo(f"Sample configuration file created at: {config.CONFIG_PATH}")
     typer.echo("Please edit this file with your actual folder paths.")
+
+
+@assets_app.command("add")
+def assets_add(
+    project: str = typer.Option(
+        ...,
+        "--project",
+        "-p",
+        help="Project identity that owns these derived assets.",
+    ),
+    source: str = typer.Option(
+        ...,
+        "--source",
+        "-s",
+        help="Source file or directory containing Project Assets.",
+    ),
+    role: Optional[str] = typer.Option(
+        None,
+        "--role",
+        "-r",
+        help="Optional role subfolder inside the Project folder (e.g., 'renders', 'cleaned', 'censored', 'conforms').",
+    ),
+    tier: Optional[str] = typer.Option(
+        None,
+        "--tier",
+        "-t",
+        help="Asset tier: 'kept' (copy and verify into Archive) or 'rebuildable' (record recipe without copying unless --archive is passed).",
+    ),
+    recipe: Optional[str] = typer.Option(
+        None,
+        "--recipe",
+        "--how",
+        help="Free-form rebuild instructions required for --tier rebuildable.",
+    ),
+    tool: Optional[str] = typer.Option(
+        None,
+        "--tool",
+        help="Optional tool name for a rebuildable recipe (e.g., 'remotion', 'ffmpeg').",
+    ),
+    composition: Optional[str] = typer.Option(
+        None,
+        "--composition",
+        help="Optional composition identifier for a rebuildable recipe.",
+    ),
+    repo: Optional[str] = typer.Option(
+        None,
+        "--repo",
+        help="Optional git repository path or URL for a rebuildable recipe.",
+    ),
+    commit: Optional[str] = typer.Option(
+        None,
+        "--commit",
+        help="Optional git commit SHA for a rebuildable recipe.",
+    ),
+    script: Optional[str] = typer.Option(
+        None,
+        "--script",
+        help="Optional script path for a rebuildable recipe.",
+    ),
+    inputs: list[str] = typer.Option(
+        None,
+        "--input",
+        help="Optional input file or source reference for a rebuildable recipe. Repeatable.",
+    ),
+    archive_copy: bool = typer.Option(
+        False,
+        "--archive",
+        help="Copy and verify rebuildable files into the Archive in addition to recording their recipe.",
+    ),
+    files: list[str] = typer.Option(
+        None,
+        "--files",
+        "-f",
+        help="Optional filenames, substrings, or ranges to select from a source directory. Repeatable.",
+    ),
+    dry_run: bool = typer.Option(
+        False,
+        "--dry-run",
+        help="Preview selected files, tiers, destinations, and conflicts without writing.",
+    ),
+):
+    """Add kept or rebuildable Project Assets to a Project's Archive folder and manifest."""
+    app_config = config.load_config()
+    archive_path = config.get_location(app_config, "archive")
+    try:
+        result = add_project_assets(
+            archive_path,
+            project,
+            Path(source),
+            role=role,
+            tier=tier,
+            recipe_how=recipe,
+            tool=tool,
+            composition=composition,
+            repo=repo,
+            commit=commit,
+            script=script,
+            inputs=list(inputs or []) or None,
+            archive_rebuildable=archive_copy,
+            files_filter=files,
+            dry_run=dry_run,
+            layout=config.get_layout(app_config),
+        )
+    except (OSError, ValueError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1)
+    report_assets_add(result)
+
+
+@assets_app.command("list")
+def assets_list(
+    project: str = typer.Option(
+        ...,
+        "--project",
+        "-p",
+        help="Project identity whose Project Assets manifest to list.",
+    ),
+    role: Optional[str] = typer.Option(
+        None,
+        "--role",
+        "-r",
+        help="Filter entries to one role subfolder.",
+    ),
+    tier: Optional[str] = typer.Option(
+        None,
+        "--tier",
+        "-t",
+        help="Filter entries by tier: 'kept' or 'rebuildable'.",
+    ),
+    verify: bool = typer.Option(
+        False,
+        "--verify",
+        help="Verify SHA-256 checksums of archived Project Assets on disk.",
+    ),
+):
+    """List Project Assets recorded for a Project, with optional Archive checksum verification."""
+    app_config = config.load_config()
+    archive_path = config.get_location(app_config, "archive")
+    try:
+        result = list_project_assets(
+            archive_path,
+            project,
+            role=role,
+            tier=tier,
+            verify=verify,
+            layout=config.get_layout(app_config),
+        )
+    except (OSError, ValueError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1)
+    report_assets_list(result)
+    if result["verification_failures"]:
+        raise typer.Exit(code=1)
+
+
+@assets_app.command("checkout")
+def assets_checkout(
+    project: str = typer.Option(
+        ...,
+        "--project",
+        "-p",
+        help="Project identity whose archived Project Assets to make available for editing.",
+    ),
+    working_location: Optional[str] = typer.Option(
+        None,
+        "--working-location",
+        "-l",
+        help="Explicit named Working Location for the Project Assets Working Copy.",
+    ),
+    direct_archive_access: bool = typer.Option(
+        False,
+        "--direct-archive-access",
+        help="Use the archived Project Assets folder in place and create no Working Copy.",
+    ),
+    dry_run: bool = typer.Option(
+        False,
+        "--dry-run",
+        help="Verify and preview the Checkout without copying files.",
+    ),
+):
+    """Create a verified Working Copy of a Project's archived assets, or report Archive paths."""
+    app_config = config.load_config()
+    archive_path = config.get_location(app_config, "archive")
+    try:
+        result = checkout_project_assets(
+            app_config,
+            archive_path,
+            project,
+            working_location,
+            direct_archive_access,
+            dry_run,
+        )
+    except (OSError, ValueError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1)
+    report_assets_checkout(result)
+
+
+@assets_app.command("cleanup")
+def assets_cleanup(
+    project: str = typer.Option(
+        ...,
+        "--project",
+        "-p",
+        help="Project identity whose Project Assets Working Copy is eligible for removal.",
+    ),
+    working_location: str = typer.Option(
+        ...,
+        "--working-location",
+        "-l",
+        help="Named Working Location containing the Project Assets Working Copy.",
+    ),
+    resolve_project: Optional[str] = typer.Option(
+        None,
+        "--resolve-project",
+        help="Resolve Project name to validate when it differs from --project.",
+    ),
+    skip_resolve_validation: bool = typer.Option(
+        False,
+        "--skip-resolve-validation",
+        "--skip-resolve",
+        help="Explicitly bypass only the Resolve validation gate.",
+    ),
+    confirm: bool = typer.Option(
+        False,
+        "--confirm",
+        help="Answer the deletion confirmation gate, which every other gate still precedes.",
+    ),
+    dry_run: bool = typer.Option(
+        False,
+        "--dry-run",
+        help="Run every non-mutating gate and preview deletion.",
+    ),
+):
+    """Remove a Project Assets Working Copy only after every Cleanup safety gate passes."""
+    app_config = config.load_config()
+    archive_path = config.get_location(app_config, "archive")
+    try:
+        adapter = None if skip_resolve_validation else get_resolve_adapter
+        plan = prepare_assets_cleanup(
+            app_config,
+            archive_path,
+            project,
+            working_location,
+            resolve_project,
+            adapter,
+            skip_resolve_validation=skip_resolve_validation,
+            dry_run=dry_run,
+        )
+        report_assets_cleanup(plan)
+        if dry_run:
+            return
+        if not confirm and not prompts.confirm(
+            f"Delete {len(plan['files'])} verified files from this Project Assets Working Copy?",
+            f"Cleanup deletes {len(plan['files'])} verified file(s) from the Working "
+            f"Copy at {plan['target']}.",
+            "--confirm",
+        ):
+            typer.echo("Confirmation gate declined. No files were deleted.", err=True)
+            raise typer.Exit(code=1)
+        result = delete_assets_working_copy(plan)
+        report_assets_cleanup(result)
+        if result["failures"]:
+            raise typer.Exit(code=1)
+    except (OSError, ResolveUnavailableError, ValueError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1)
+
+
+@assets_app.command("prune")
+def assets_prune(
+    project: str = typer.Option(
+        ...,
+        "--project",
+        "-p",
+        help="Resolve Project whose timelines determine which local files are still in use.",
+    ),
+    source: str = typer.Option(
+        ...,
+        "--source",
+        "-s",
+        help="Local folder containing Project Asset files to check against Resolve timelines.",
+    ),
+    files: list[str] = typer.Option(
+        None,
+        "--files",
+        "-f",
+        help="Optional filenames, substrings, or ranges to narrow which files are checked. Repeatable.",
+    ),
+    delete: bool = typer.Option(
+        False,
+        "--delete",
+        help="Remove unused files after preview and confirmation. Without this flag, prune only lists.",
+    ),
+    confirm: bool = typer.Option(
+        False,
+        "--confirm",
+        help="Answer the deletion confirmation gate when --delete is passed.",
+    ),
+    dry_run: bool = typer.Option(
+        False,
+        "--dry-run",
+        help="Preview which unused files would be deleted without removing anything.",
+    ),
+):
+    """List local asset files unused by any timeline in a Resolve Project, and optionally delete them."""
+    app_config = config.load_config()
+    archive_path = config.get_location(app_config, "archive")
+    try:
+        if confirm and not delete and not dry_run:
+            raise ValueError(
+                "--confirm requires --delete. Preview first with --delete --dry-run."
+            )
+        adapter = get_resolve_adapter()
+        plan = inspect_prunable_assets(
+            archive_path,
+            project,
+            Path(source),
+            adapter,
+            files_filter=files,
+            delete=delete,
+            dry_run=dry_run,
+        )
+        report_assets_prune(plan)
+        if dry_run or not delete or not plan["unused"]:
+            return
+        if not plan["timelines"]:
+            raise ValueError(
+                f"Resolve safety gate failed: Project '{project}' has no timelines. "
+                "Refusing to delete files."
+            )
+        if not confirm and not prompts.confirm(
+            f"Delete {len(plan['unused'])} unused local file(s) from {plan['source']}?",
+            f"Pruning deletes {len(plan['unused'])} unused local file(s) from {plan['source']}.",
+            "--confirm",
+        ):
+            typer.echo("Confirmation gate declined. No files were deleted.", err=True)
+            raise typer.Exit(code=1)
+        result = delete_pruned_assets(plan)
+        report_assets_prune(result)
+        if result["failures"]:
+            raise typer.Exit(code=1)
+    except (OSError, ResolveUnavailableError, ValueError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1)
 
 
 if __name__ == "__main__":

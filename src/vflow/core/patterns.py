@@ -77,22 +77,20 @@ def _matches_pattern(pattern: str, filename: str) -> bool:
         # Check if number is in range
         return start_num <= file_num <= end_num
 
-    # Not a range - try numeric matching first (for better zero-padding handling)
-    pattern_num = _extract_number_from_filename(pattern)
+    # Exact name or plain substring match (case-insensitive)
+    if pattern_lower in filename_lower:
+        return True
+
+    # Not a range - try numeric matching for single-number patterns (zero-padding handling)
+    pattern_numbers = re.findall(r"\d+", pattern_lower)
     file_num = _extract_number_from_filename(filename)
 
-    if pattern_num is not None and file_num is not None:
-        # Both have numbers - compare numerically and check prefix
+    if len(pattern_numbers) == 1 and file_num is not None:
+        pattern_num = int(pattern_numbers[0])
         if pattern_num == file_num:
-            # Numbers match - check if prefixes match (if pattern has a prefix)
             pattern_letters = re.sub(r"\d+", "", pattern_lower)
-            if pattern_letters:
-                # Pattern has letters - check if filename contains them
-                return pattern_letters in filename_lower
-            else:
-                # Just a number pattern - match if filename contains this number
+            if not pattern_letters or pattern_letters in filename_lower:
                 return True
 
-    # Fallback to substring matching for non-numeric patterns
-    return pattern_lower in filename_lower
+    return False
 

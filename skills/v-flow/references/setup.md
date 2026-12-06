@@ -29,11 +29,12 @@ Explain the storage choices before asking for paths:
 
    Complete when the long-term Archive, Exports folder, at least one editing location, and laptop free-space reserve are explicit.
 
-   Two optional keys name where each media kind sits inside the Archive. Set them only when the user wants a layout other than the default, and keep each value a relative subpath of the Archive:
+   Three optional keys name where each media kind sits inside the Archive. Set them only when the user wants a layout other than the default, and keep each value a relative subpath of the Archive:
 
    ```bash
-   v-flow set layout.footage_raw <subpath>   # default Video/RAW
-   v-flow set layout.photo_raw <subpath>     # default Photo/RAW
+   v-flow set layout.footage_raw <subpath>     # default Video/RAW
+   v-flow set layout.photo_raw <subpath>       # default Photo/RAW
+   v-flow set layout.project_assets <subpath>  # default Project Assets
    ```
 
 4. Run `v-flow doctor` again.

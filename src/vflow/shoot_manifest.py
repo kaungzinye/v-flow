@@ -25,21 +25,35 @@ INDEXED_SOURCE = "indexed-in-place"
 # Where each media kind keeps its flat folders by default, and what the folder
 # identity is called inside a manifest. A configured layout replaces the subpaths
 # and reaches this module as a mapping of the same shape.
-RAW_SUBPATHS = {"video": ("Video", "RAW"), "photo": ("Photo", "RAW")}
-IDENTITY_KEYS = {"video": "shoot", "photo": "collection"}
+RAW_SUBPATHS = {
+    "video": ("Video", "RAW"),
+    "photo": ("Photo", "RAW"),
+    "project_assets": ("Project Assets",),
+}
+IDENTITY_KEYS = {
+    "video": "shoot",
+    "photo": "collection",
+    "project_assets": "project",
+}
 RAW_SUBPATH = RAW_SUBPATHS["video"]
 
 # Media kinds that ingest accepts into a Shoot folder. Add a kind here to widen
-# the include policy; everything else on the card counts as non-footage.
+# the include policy. Everything else on the card counts as non-footage.
 FOOTAGE_EXTENSION_GROUPS = {
     "video": {
         ".mp4",
         ".mov",
+        ".mkv",
+        ".webm",
         ".mxf",
         ".mts",
         ".m2ts",
         ".avi",
         ".m4v",
+        ".mpg",
+        ".mpeg",
+        ".wmv",
+        ".flv",
         ".braw",
         ".r3d",
         ".crm",
@@ -93,6 +107,12 @@ def shoot_directory(
     archive: Path, shoot: str, kind: str = "video", layout: Optional[Layout] = None
 ) -> Path:
     return raw_root(archive, kind, layout) / shoot
+
+
+def project_assets_directory(
+    archive: Path, project: str, layout: Optional[Layout] = None
+) -> Path:
+    return raw_root(archive, "project_assets", layout) / project
 
 
 def checksum(

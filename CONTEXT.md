@@ -36,6 +36,18 @@ _Avoid_: Photo shoot, album, day folder
 Unmodified source media together with its companion metadata, audio, proxy, and sidecar files.
 _Avoid_: RAW when the camera format is not raw
 
+**Project Asset**:
+Derived media created during editing for one Project that is neither a Camera Original nor a Final Video, such as Remotion renders, censored or blurred cuts, cleaned audio, script-made crops, or frame-rate conforms. One Project owns one folder under the configured Project Assets root, `Project Assets` by default, with role subfolders preserved (such as `renders/`, `cleaned/`, `censored/`, and `conforms/`) and a hidden SHA-256 manifest recording each file's tier, size, relative path, source path, and time added.
+_Avoid_: Scratch render, project dump, working folder
+
+**Kept Asset**:
+A Project Asset in the `kept` tier that is hard or slow to recreate, such as a censored cut, cleaned audio track, or edited demo. It is copied into the Archive and verified by checksum.
+_Avoid_: Master, raw clip
+
+**Rebuildable Asset**:
+A Project Asset in the `rebuildable` tier that can be regenerated from code or inputs, such as a Remotion overlay or caption render. By default it is not copied into the Archive, and the manifest records a recipe (`how`, plus optional tool, composition, git repo and commit, script, and inputs) instead. An explicit flag can archive a copy anyway.
+_Avoid_: Temp file, disposable cache
+
 **Archive**:
 Protected retained storage. Archiving copies an asset into the Archive and verifies the copy; it never moves or deletes the original location.
 _Avoid_: Backup-and-delete, cold storage
@@ -65,7 +77,7 @@ A portable snapshot of Resolve project state that preserves timelines, edits, an
 _Avoid_: Project Library, media archive
 
 **Finish**:
-The state in which a Project has a verified Project Backup and its retained outputs are archived. Finish does not remove local files.
+The state in which a Project has a verified Project Backup and its retained outputs are archived. Finish also reports whether the Project Assets used in Resolve timelines are archived or recorded. Finish does not remove local files.
 _Avoid_: Cleanup, archive
 
 **Cleanup**:

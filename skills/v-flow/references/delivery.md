@@ -31,12 +31,12 @@ First identify what the user wants to retain:
 
 ## Save the Resolve project
 
-**Finish** completes a Project when its required Final Videos and a portable Project Backup are verified in long-term storage. Finish keeps local files.
+**Finish** completes a Project when its required Final Videos and a portable Project Backup are verified in long-term storage. Finish also reports whether the Project Assets used in Resolve timelines are archived or recorded. Finish keeps local files.
 
 1. Resolve the Project in the user's language and confirm which final outputs belong to it.
 2. Run `v-flow finish --project <project> --dry-run`.
-3. Explain the planned Resolve backup and any missing retained output. After approval, run `v-flow finish --project <project>`.
-4. Report retained videos, the Project Backup path, copied or already-present files, and local retention.
+3. Explain the planned Resolve backup, any missing retained output, and the Project Assets summary. After approval, run `v-flow finish --project <project>`.
+4. Report retained videos, the Project Backup path, copied or already-present files, Project Assets status (archived, recorded, or untracked), and local retention.
 
 Complete when Resolve exports a verified Project Backup with stills and LUTs and every local file remains present.
 

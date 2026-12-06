@@ -7,7 +7,7 @@ import typer
 
 from .core.fs_ops import copy_and_verify, _format_bytes
 from .core.patterns import _matches_pattern
-from .shoot_manifest import Layout, PHOTO_EXTENSIONS, raw_label, raw_root
+from .shoot_manifest import Layout, PHOTO_EXTENSIONS, VIDEO_EXTENSIONS, raw_label, raw_root
 
 
 def consolidate_files(
@@ -57,17 +57,7 @@ def consolidate_files(
                 except FileNotFoundError:
                     continue
 
-    video_extensions = {
-        ".mp4",
-        ".mov",
-        ".mxf",
-        ".mts",
-        ".avi",
-        ".m4v",
-        ".braw",
-        ".r3d",
-        ".crm",
-    }
+    video_extensions = VIDEO_EXTENSIONS
     typer.echo("Scanning source directory...")
     all_source_files = list(source_path.rglob("*.*"))
     source_files = [
@@ -527,7 +517,7 @@ def card_verify(
     video_folder = source_path / "private" / "M4ROOT" / "CLIP"
     photo_folder = source_path / "DCIM"
 
-    video_extensions = {".mp4", ".mov", ".mxf", ".mts", ".avi", ".m4v", ".braw", ".r3d", ".crm"}
+    video_extensions = VIDEO_EXTENSIONS
     photo_extensions = PHOTO_EXTENSIONS
     video_label = raw_label("video", layout)
     photo_label = raw_label("photo", layout)
@@ -653,17 +643,7 @@ def list_duplicates(
     """
     import time
 
-    video_extensions = {
-        ".mp4",
-        ".mov",
-        ".mxf",
-        ".mts",
-        ".avi",
-        ".m4v",
-        ".braw",
-        ".r3d",
-        ".crm",
-    }
+    video_extensions = VIDEO_EXTENSIONS
     cutoff = (time.time() - max_age_hours * 3600) if max_age_hours else None
     by_key: dict[tuple[str, int], list[Path]] = {}
     for f in root.rglob("*"):

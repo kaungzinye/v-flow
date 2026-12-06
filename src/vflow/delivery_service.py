@@ -8,6 +8,7 @@ import typer
 
 from .core.fs_ops import copy_and_verify
 from .core.media_ops import tag_media_file, copy_metadata_between_files
+from .shoot_manifest import VIDEO_EXTENSIONS
 
 
 def archive_file(
@@ -54,17 +55,7 @@ def archive_file(
                 typer.echo(
                     f"Cleaning up source files from {source_folder}..."
                 )
-                video_extensions = {
-                    ".mp4",
-                    ".mov",
-                    ".mxf",
-                    ".mts",
-                    ".avi",
-                    ".m4v",
-                    ".braw",
-                    ".r3d",
-                    ".crm",
-                }
+                video_extensions = VIDEO_EXTENSIONS
                 for video_file in source_folder.iterdir():
                     if (
                         video_file.is_file()
@@ -93,17 +84,7 @@ def copy_metadata_folder(source_folder: Path, target_folder: Path) -> None:
         typer.echo(f"Source folder not found: {source_folder}", err=True)
         raise typer.Exit(code=1)
 
-    video_extensions = {
-        ".mp4",
-        ".mov",
-        ".mxf",
-        ".mts",
-        ".avi",
-        ".m4v",
-        ".braw",
-        ".r3d",
-        ".crm",
-    }
+    video_extensions = VIDEO_EXTENSIONS
     target_files = [
         f
         for f in target_folder.iterdir()

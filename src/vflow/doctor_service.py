@@ -147,8 +147,13 @@ def _layout_checks(app_config: dict) -> list[dict]:
                 )
             )
         elif _creatable(root):
+            created_when = (
+                "when Project Assets are added"
+                if key == "project_assets"
+                else "by the first ingest"
+            )
             checks.append(
-                _check(OK, f"Archive root {key}: {root} will be created by the first ingest")
+                _check(OK, f"Archive root {key}: {root} will be created {created_when}")
             )
         else:
             checks.append(
@@ -167,8 +172,8 @@ def _resolve_check(adapter_source=None) -> dict:
     except (ResolveUnavailableError, OSError) as error:
         return _check(
             INFO,
-            f"Resolve API: unavailable. {error} Only 'v-flow finish' and "
-            "'v-flow cleanup' need it.",
+            f"Resolve API: unavailable. {error} Only 'v-flow finish', "
+            "'v-flow cleanup', and Resolve-backed Project Asset commands need it.",
         )
     return _check(INFO, "Resolve API: reachable")
 

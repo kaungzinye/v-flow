@@ -4,6 +4,8 @@ from typing import Set, Tuple
 import shutil
 import typer
 
+from ..shoot_manifest import VIDEO_EXTENSIONS
+
 
 def copy_and_verify(source: Path, dest: Path) -> bool:
     """Copies a file and verifies its existence."""
@@ -39,7 +41,7 @@ def _build_destination_index(root: Path) -> Set[Tuple[str, int]]:
     Build a set of (filename, size) for all video files under root.
     Used to skip files already ingested anywhere in laptop or archive (cross-shoot).
     """
-    video_extensions = {".mp4", ".mov", ".mxf", ".mts", ".avi", ".m4v", ".braw", ".r3d", ".crm"}
+    video_extensions = VIDEO_EXTENSIONS
     index: Set[Tuple[str, int]] = set()
     if not root.exists():
         return index

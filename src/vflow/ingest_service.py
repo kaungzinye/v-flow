@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
+from shutil import disk_usage
 from typing import Optional
 
 import typer
@@ -16,17 +17,20 @@ from .core.date_utils import (
     ranges_overlap,
 )
 from .core.patterns import _extract_number_from_filename, _matches_pattern
-from .card_ingest import holds_footage, ingest_card
-from .collection_ingest import holds_photos, ingest_photos
+from .card_ingest import _exclusion_reason as footage_exclusion, holds_footage, ingest_card
+from .collection_ingest import _attach_sidecars, _exclusion_reason as photo_exclusion, holds_photos, ingest_photos
 from .prompts import confirm as confirm_decision
 from .shoot_manifest import (
     Layout,
     PENDING_MANIFEST_NAME,
     MANIFEST_NAME,
     PHOTO_EXTENSIONS,
+    VIDEO_EXTENSIONS,
     iter_raw_folders,
     raw_root,
     read_manifest,
+    safe_identity,
+    shoot_directory,
 )
 
 
@@ -225,17 +229,7 @@ def ingest_report(
         typer.echo(f"Source directory not found: {source_path}", err=True)
         raise typer.Exit(code=1)
 
-    video_extensions = {
-        ".mp4",
-        ".mov",
-        ".mxf",
-        ".mts",
-        ".avi",
-        ".m4v",
-        ".braw",
-        ".r3d",
-        ".crm",
-    }
+    video_extensions = VIDEO_EXTENSIONS
     all_files: list[Path] = []
     for file_path in source_path.rglob("*"):
         if file_path.is_file() and file_path.suffix.lower() in video_extensions:
@@ -399,6 +393,7 @@ def ingest_media(
     layout: Optional[Layout] = None,
     merge_into: Optional[list[str]] = None,
     no_merge: bool = False,
+    dry_run: bool = False,
 ) -> None:
     """Copy one card's footage into a flat Shoot and its photos into a flat Collection."""
     source_path = Path(source_dir)
@@ -471,6 +466,47 @@ def ingest_media(
     target_shoot_name = chosen.get("video", target_shoot_name)
     target_collection_name = chosen.get("photo", target_collection_name)
 
+    if dry_run:
+        try:
+            if footage:
+                safe_identity(target_shoot_name, "Shoot identity")
+            if photos:
+                safe_identity(target_collection_name, "Collection identity")
+            if import_batch_id is not None:
+                safe_identity(import_batch_id, "Import Batch identity")
+        except ValueError as error:
+            raise _abort(error)
+        candidates = sorted(files_for_identity)
+        available = disk_usage(archive_dest).free
+        selected_bytes = sum(path.stat().st_size for path in candidates)
+        typer.echo(f"Archive free space: {available} bytes; selected source: {selected_bytes} bytes.")
+        if selected_bytes > available:
+            typer.echo("Selected source exceeds available space; deduplication may reduce the space needed.")
+        if footage:
+            destination = shoot_directory(archive_dest, target_shoot_name, layout=layout)
+            typer.echo(f"Dry-run Shoot folder: {destination}")
+            for path in candidates:
+                relative = path.relative_to(source_path)
+                reason = footage_exclusion(relative)
+                action = "footage" if reason is None else ("extra" if include_all else "excluded")
+                typer.echo(f"  {action}: {relative} ({path.stat().st_size} bytes)")
+        if photos:
+            destination = shoot_directory(archive_dest, target_collection_name, "photo", layout)
+            typer.echo(f"Dry-run Collection folder: {destination}")
+            on_card = sorted((path.relative_to(source_path), path) for path in all_source_files)
+            attached = _attach_sidecars(on_card)
+            chosen_files = {path.relative_to(source_path) for path in candidates} - set(attached)
+            chosen_files |= {sidecar for sidecar, (photo, _) in attached.items() if photo in chosen_files}
+            for relative, path in on_card:
+                if selected_files is not None and relative not in chosen_files:
+                    continue
+                reason = photo_exclusion(relative, attached=relative in attached)
+                action = "photo/sidecar" if reason is None else "excluded"
+                typer.echo(f"  {action}: {relative} ({path.stat().st_size} bytes)")
+        typer.echo("Duplicate and resume decisions use checksums during ingest; this preview does not establish backup status.")
+        typer.echo("Dry-run complete. No files were copied or changed.")
+        return
+
     if footage:
         typer.echo(f"Archiving footage into Shoot '{target_shoot_name}'...")
         try:
@@ -525,7 +561,7 @@ def card_report(
     video_folder = source_path / "private" / "M4ROOT" / "CLIP"
     photo_folder = source_path / "DCIM"
 
-    video_extensions = {".mp4", ".mov", ".mxf", ".mts", ".avi", ".m4v", ".braw", ".r3d", ".crm"}
+    video_extensions = VIDEO_EXTENSIONS
     photo_extensions = PHOTO_EXTENSIONS
 
     typer.echo("\n" + "=" * 70)

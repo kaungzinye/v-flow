@@ -11,6 +11,28 @@ from vflow.main import app
 runner = CliRunner()
 
 
+def test_ingest_dry_run_previews_selected_media_without_writing(tmp_path, monkeypatch):
+    archive = _configure(tmp_path, monkeypatch)
+    source = tmp_path / "CARD"
+    _a7iv_card(source)
+    result = runner.invoke(app, ["ingest", "-s", str(source), "-n", "Trip", "--files", "DSC00811", "--dry-run"])
+    assert result.exit_code == 0, result.output
+    assert "Dry-run Collection folder:" in result.output
+    assert "DSC00811.ARW.pp3" in result.output
+    assert "DSC00812" not in result.output
+    assert "does not establish backup status" in result.output
+    assert list(archive.iterdir()) == []
+
+
+def test_ingest_dry_run_rejects_invalid_shoot_name(tmp_path, monkeypatch):
+    archive = _configure(tmp_path, monkeypatch)
+    source = tmp_path / "CARD"
+    _a7iv_card(source)
+    result = runner.invoke(app, ["ingest", "-s", str(source), "-n", "../outside", "--dry-run"])
+    assert result.exit_code != 0
+    assert list(archive.iterdir()) == []
+
+
 def _configure(tmp_path: Path, monkeypatch) -> Path:
     archive = tmp_path / "archive"
     exports = tmp_path / "exports"
