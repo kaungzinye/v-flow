@@ -62,7 +62,7 @@ def test_card_verify_checks_photos_from_every_dcim_folder(tmp_path, monkeypatch)
     archive = _configure(tmp_path, monkeypatch)
     source = tmp_path / "CARD"
     _card_with_rolled_over_dcim(source)
-    collection = archive / "Photo" / "RAW" / "Grad"
+    collection = archive / "2 Photos" / "Grad"
     _write(collection / "A7409998.ARW", b"before-rollover")
     _write(collection / "A7400001.ARW", b"after-rollover")
 

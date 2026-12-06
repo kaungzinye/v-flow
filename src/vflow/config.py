@@ -11,10 +11,23 @@ CONFIG_PATH = Path.home() / ".vflow_config.yml"
 CONFIG_VERSION = 2
 DEFAULT_LAPTOP_FREE_SPACE_RESERVE_GB = 50
 
-# Where each media kind's flat folders sit under the Archive. A 'layout' section
-# in the config file overrides a key; an absent section or key keeps the default.
-DEFAULT_LAYOUT = {"footage_raw": "Video/RAW", "photo_raw": "Photo/RAW"}
-LAYOUT_KEYS = {"video": "footage_raw", "photo": "photo_raw"}
+# Where each Archive root sits under the Archive. A 'layout' section in the config
+# file overrides a key. An absent section or key keeps the default.
+DEFAULT_LAYOUT = {
+    "video": "1 Video",
+    "photos": "2 Photos",
+    "exports": "3 Exports",
+    "projects": "4 Projects",
+    "personal": "5 Personal",
+}
+# The media kind each layout key places, as the rest of v-flow names it.
+LAYOUT_KEYS = {
+    "video": "video",
+    "photo": "photos",
+    "exports": "exports",
+    "projects": "projects",
+    "personal": "personal",
+}
 
 
 def parse_config() -> tuple[Optional[dict], Optional[str]]:

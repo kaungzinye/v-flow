@@ -7,7 +7,14 @@ import typer
 
 from .core.fs_ops import copy_and_verify, _format_bytes
 from .core.patterns import _matches_pattern
-from .shoot_manifest import Layout, PHOTO_EXTENSIONS, raw_label, raw_root
+from .shoot_manifest import (
+    Layout,
+    PHOTO_EXTENSIONS,
+    VIDEO_EXTENSIONS,
+    checksum,
+    raw_label,
+    raw_root,
+)
 
 
 def consolidate_files(
@@ -19,9 +26,13 @@ def consolidate_files(
     tags: Optional[str] = None,
     preserve_structure: bool = True,
     dry_run: bool = False,
+    all_file_types: bool = False,
 ) -> None:
     """
     Finds unique files from a source directory and copies them to the archive.
+
+    With all_file_types, every file except hidden clutter (.DS_Store, ._ forks) is a
+    candidate. Otherwise only video files are.
     """
     source_path = Path(source_dir)
 
@@ -48,7 +59,7 @@ def consolidate_files(
 
     typer.echo("Building index of existing archive files (this may take a moment)...")
     archive_index: set[tuple[str, int]] = set()
-    all_archive_files = list(archive_path.rglob("*.*"))
+    all_archive_files = list(archive_path.rglob("*"))
     with typer.progressbar(all_archive_files, label="Indexing archive") as progress:
         for file in progress:
             if file.is_file():
@@ -57,35 +68,29 @@ def consolidate_files(
                 except FileNotFoundError:
                     continue
 
-    video_extensions = {
-        ".mp4",
-        ".mov",
-        ".mxf",
-        ".mts",
-        ".avi",
-        ".m4v",
-        ".braw",
-        ".r3d",
-        ".crm",
-    }
+    def is_clutter(path: Path) -> bool:
+        return any(part.startswith(".") for part in path.relative_to(source_path).parts)
+
+    def is_candidate(path: Path) -> bool:
+        if is_clutter(path):
+            return False
+        return all_file_types or path.suffix.lower() in VIDEO_EXTENSIONS
+
     typer.echo("Scanning source directory...")
-    all_source_files = list(source_path.rglob("*.*"))
-    source_files = [
-        f
-        for f in all_source_files
-        if f.is_file() and f.suffix.lower() in video_extensions
-    ]
+    all_source_files = [f for f in source_path.rglob("*") if f.is_file()]
+    clutter_count = sum(1 for f in all_source_files if is_clutter(f))
+    source_files = [f for f in all_source_files if is_candidate(f)]
 
     if file_filter:
         filtered_files: list[Path] = []
         for pattern in file_filter:
             pattern_path = source_path / pattern
             if pattern_path.exists():
-                if pattern_path.is_file() and pattern_path.suffix.lower() in video_extensions:
+                if pattern_path.is_file() and is_candidate(pattern_path):
                     filtered_files.append(pattern_path)
                 elif pattern_path.is_dir():
                     for file_path in pattern_path.rglob("*"):
-                        if file_path.is_file() and file_path.suffix.lower() in video_extensions:
+                        if file_path.is_file() and is_candidate(file_path):
                             filtered_files.append(file_path)
             else:
                 for f in source_files:
@@ -111,10 +116,11 @@ def consolidate_files(
             raise typer.Exit(code=1)
 
         typer.echo(
-            f"Found {len(source_files)} file(s) matching filter (out of {len([f for f in all_source_files if f.is_file()])} total)."
+            f"Found {len(source_files)} file(s) matching filter (out of {len(all_source_files)} total)."
         )
     else:
-        typer.echo(f"Found {len(source_files)} video file(s) to process.")
+        kind = "file(s)" if all_file_types else "video file(s)"
+        typer.echo(f"Found {len(source_files)} {kind} to process.")
 
     typer.echo(
         f"{'Dry-run: would copy unique files to' if dry_run else 'Copying unique files to'}: {output_path}"
@@ -167,6 +173,11 @@ def consolidate_files(
         typer.echo("\nBackup dry-run complete.")
         typer.echo(f"{copied_count} file(s) would be copied.")
         typer.echo(f"{skipped_count} file(s) would be skipped as duplicates.")
+        if all_file_types:
+            typer.echo(
+                f"Summary: {copied_count} would copy, {skipped_count} already present, "
+                f"{clutter_count} skipped"
+            )
         if error_count > 0:
             typer.echo(f"Errors during analysis: {error_count}", err=True)
         return
@@ -240,6 +251,11 @@ def consolidate_files(
     typer.echo("\nConsolidation complete.")
     typer.echo(f"{copied_count} unique files copied.")
     typer.echo(f"{skipped_count} duplicate files skipped.")
+    if all_file_types:
+        typer.echo(
+            f"Summary: {copied_count} copied, {skipped_count} already present, "
+            f"{clutter_count} skipped"
+        )
     if error_count > 0:
         typer.echo(f"Errors: {error_count}", err=True)
     typer.echo(f"See log files in {output_path} for details.")
@@ -249,9 +265,11 @@ def verify_backup(
     source_dir: str,
     dest_dir: str,
     archive_wide: bool = False,
+    use_checksum: bool = False,
 ) -> None:
     """
-    Verify that all files in source_dir exist in dest_dir with the same relative path and size.
+    Verify that all files in source_dir exist in dest_dir with the same relative path and size,
+    or the same SHA-256 when use_checksum is set.
     """
     source_path = Path(source_dir)
     dest_path = Path(dest_dir)
@@ -268,6 +286,8 @@ def verify_backup(
         if archive_wide
         else "by relative path"
     )
+    if use_checksum:
+        scope_desc += ", SHA-256"
     typer.echo(
         "Verifying backup from:\n"
         f"  Source:      {source_path}\n"
@@ -276,11 +296,11 @@ def verify_backup(
     )
 
     if archive_wide:
-        dest_index_name_size: set[tuple[str, int]] = set()
+        dest_index_name_size: dict[tuple[str, int], list[Path]] = {}
         for f in dest_path.rglob("*"):
             if f.is_file():
                 try:
-                    dest_index_name_size.add((f.name, f.stat().st_size))
+                    dest_index_name_size.setdefault((f.name, f.stat().st_size), []).append(f)
                 except (OSError, FileNotFoundError):
                     continue
     else:
@@ -295,6 +315,7 @@ def verify_backup(
 
     missing: list[Path] = []
     size_mismatch: list[tuple[Path, int, int]] = []
+    checksum_mismatch: list[Path] = []
     checked = 0
 
     for f in source_path.rglob("*"):
@@ -308,20 +329,29 @@ def verify_backup(
         checked += 1
 
         if archive_wide:
-            if (f.name, size) not in dest_index_name_size:
+            candidates = dest_index_name_size.get((f.name, size))
+            if candidates is None:
                 missing.append(rel)
+            elif use_checksum:
+                digest = checksum(f)
+                if not any(checksum(candidate) == digest for candidate in candidates):
+                    checksum_mismatch.append(rel)
         else:
             dest_size = dest_index.get(rel)
             if dest_size is None:
                 missing.append(rel)
             elif dest_size != size:
                 size_mismatch.append((rel, size, dest_size))
+            elif use_checksum and checksum(f) != checksum(dest_path / rel):
+                checksum_mismatch.append(rel)
 
     typer.echo("\nVerification summary")
     typer.echo("--------------------")
     typer.echo(f"Files checked in source: {checked}")
     typer.echo(f"Missing in destination:  {len(missing)}")
     typer.echo(f"Size mismatches:         {len(size_mismatch)}")
+    if use_checksum:
+        typer.echo(f"Checksum mismatches:     {len(checksum_mismatch)}")
 
     if missing:
         typer.echo("\nMissing files (relative to source root):")
@@ -339,16 +369,24 @@ def verify_backup(
         if len(size_mismatch) > 20:
             typer.echo(f"  ... and {len(size_mismatch) - 20} more.")
 
-    if missing or size_mismatch:
+    if checksum_mismatch:
+        typer.echo("\nFiles whose SHA-256 differs (relative to source root):")
+        for rel in checksum_mismatch[:20]:
+            typer.echo(f"  - {rel}")
+        if len(checksum_mismatch) > 20:
+            typer.echo(f"  ... and {len(checksum_mismatch) - 20} more.")
+
+    if missing or size_mismatch or checksum_mismatch:
         typer.echo(
-            "\nBackup verification FAILED. Some files are missing or differ in size. "
+            "\nBackup verification FAILED. Some files are missing or differ in content. "
             "Please investigate before deleting anything.",
             err=True,
         )
-        return
+        raise typer.Exit(code=1)
 
     typer.echo(
-        "\nBackup verification PASSED. All source files exist in destination with matching sizes."
+        "\nBackup verification PASSED. All source files exist in destination with matching "
+        + ("SHA-256 checksums." if use_checksum else "sizes.")
     )
 
 
@@ -527,7 +565,7 @@ def card_verify(
     video_folder = source_path / "private" / "M4ROOT" / "CLIP"
     photo_folder = source_path / "DCIM"
 
-    video_extensions = {".mp4", ".mov", ".mxf", ".mts", ".avi", ".m4v", ".braw", ".r3d", ".crm"}
+    video_extensions = VIDEO_EXTENSIONS
     photo_extensions = PHOTO_EXTENSIONS
     video_label = raw_label("video", layout)
     photo_label = raw_label("photo", layout)
@@ -653,17 +691,7 @@ def list_duplicates(
     """
     import time
 
-    video_extensions = {
-        ".mp4",
-        ".mov",
-        ".mxf",
-        ".mts",
-        ".avi",
-        ".m4v",
-        ".braw",
-        ".r3d",
-        ".crm",
-    }
+    video_extensions = VIDEO_EXTENSIONS
     cutoff = (time.time() - max_age_hours * 3600) if max_age_hours else None
     by_key: dict[tuple[str, int], list[Path]] = {}
     for f in root.rglob("*"):

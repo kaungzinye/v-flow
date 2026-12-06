@@ -8,8 +8,6 @@ def test_parse_range_pattern_handles_various_prefix_forms():
     assert _parse_range_pattern("C3317-C3366") == ("C", 3317, 3366)
     # Prefix only on first
     assert _parse_range_pattern("C3317-3366") == ("C", 3317, 3366)
-    # No prefix at all
-    assert _parse_range_pattern("3317-3366") == (None, 3317, 3366)
     # Invalid / descending range
     assert _parse_range_pattern("C3366-C3317") == (None, None, None)
     # Not a range
@@ -159,3 +157,72 @@ def test_matches_pattern_with_phone_and_android_naming():
     pixel = [n for n in names if _matches_pattern("PXL_", n)]
     assert pixel == ["PXL_20260305_123456789.MP4"]
 
+
+def test_matches_pattern_exact_names_and_timestamp_substrings():
+    names = [
+        "2026-11-24 20-57-34.mkv",
+        "2026-11-24 21-00-00.mkv",
+        "2026-11-25 20-57-34.mkv",
+        "Screen Recording 2026-04-25 at 18.29.23.mov",
+        "Screen Recording 2026-04-25 at 19.00.00.mov",
+        "C0001.MP4",
+        "C0001.MOV",
+        "C3317.MP4",
+        "C3351.MP4",
+        "C3352.MP4",
+    ]
+
+    assert [n for n in names if _matches_pattern("2026-11-24 20-57-34", n)] == [
+        "2026-11-24 20-57-34.mkv"
+    ]
+    assert [n for n in names if _matches_pattern("2026-11-24 20-57-34.mkv", n)] == [
+        "2026-11-24 20-57-34.mkv"
+    ]
+    assert [
+        n
+        for n in names
+        if _matches_pattern("Screen Recording 2026-04-25 at 18.29.23", n)
+    ] == ["Screen Recording 2026-04-25 at 18.29.23.mov"]
+    assert [n for n in names if _matches_pattern("18.29.23", n)] == [
+        "Screen Recording 2026-04-25 at 18.29.23.mov"
+    ]
+    assert [n for n in names if _matches_pattern("C0001.MP4", n)] == ["C0001.MP4"]
+    assert [n for n in names if _matches_pattern("C1", n)] == [
+        "C0001.MP4",
+        "C0001.MOV",
+    ]
+    assert [n for n in names if _matches_pattern("C3317-C3351", n)] == [
+        "C3317.MP4",
+        "C3351.MP4",
+    ]
+
+
+
+def test_hyphenated_dates_are_not_clip_ranges():
+    assert _parse_range_pattern("2026-11-24") == (None, None, None)
+    assert _parse_range_pattern("2026-11") == (None, None, None)
+    assert _parse_range_pattern("3317-3366") == (None, None, None)
+    assert _parse_range_pattern("C3317-C3351") == ("C", 3317, 3351)
+    assert _parse_range_pattern("C3317-3351") == ("C", 3317, 3351)
+
+
+def test_a_date_pattern_matches_by_name_not_by_number():
+    files = [
+        "2026-11-24 20-57-34.mkv",
+        "2026-11-24 21-15-00.mkv",
+        "2026-11-25 09-00-00.mkv",
+        "C2026.MP4",
+    ]
+
+    assert [f for f in files if _matches_pattern("2026-11-24", f)] == files[:2]
+
+
+def test_shell_globs_match_case_insensitively():
+    files = ["A001.MOV", "a002.mov", "A003.mp4", "2026-11-24 20-57-34.mkv", "notes.txt"]
+
+    assert [f for f in files if _matches_pattern("*.MOV", f)] == ["A001.MOV", "a002.mov"]
+    assert [f for f in files if _matches_pattern("*.mov", f)] == ["A001.MOV", "a002.mov"]
+    assert [f for f in files if _matches_pattern("2026-11-24*", f)] == [
+        "2026-11-24 20-57-34.mkv"
+    ]
+    assert [f for f in files if _matches_pattern("a00[12].*", f)] == ["A001.MOV", "a002.mov"]

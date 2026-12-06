@@ -40,11 +40,11 @@ def _write(path: Path, content: bytes) -> None:
 
 
 def _shoot(archive: Path, name: str) -> Path:
-    return archive / "Video" / "RAW" / name
+    return archive / "1 Video" / name
 
 
 def _collection(archive: Path, name: str) -> Path:
-    return archive / "Photo" / "RAW" / name
+    return archive / "2 Photos" / name
 
 
 def _manifest(folder: Path) -> dict:
@@ -81,7 +81,7 @@ def test_unindexed_shoot_content_deduplicates_a_card_clip(tmp_path, monkeypatch)
     assert sorted(path.name for path in fresh.iterdir()) == [".vflow-manifest.json"]
     skipped = _manifest(fresh)["deduplicated"]
     assert len(skipped) == 1
-    assert skipped[0]["existing_location"] == "Video/RAW/2019_Handmade/C0001.MP4"
+    assert skipped[0]["existing_location"] == "1 Video/2019_Handmade/C0001.MP4"
 
 
 def test_unindexed_collection_content_deduplicates_a_card_photo(tmp_path, monkeypatch):
@@ -97,7 +97,7 @@ def test_unindexed_collection_content_deduplicates_a_card_photo(tmp_path, monkey
     assert "0 copied, 0 already verified, 1 deduplicated" in result.output
     skipped = _manifest(_collection(archive, "Fresh"))["deduplicated"]
     assert len(skipped) == 1
-    assert skipped[0]["existing_location"] == "Photo/RAW/2019 Trip/DSC00001.ARW"
+    assert skipped[0]["existing_location"] == "2 Photos/2019 Trip/DSC00001.ARW"
 
 
 def test_same_name_and_size_with_different_content_still_copies(tmp_path, monkeypatch):

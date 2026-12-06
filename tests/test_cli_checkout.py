@@ -190,7 +190,7 @@ def test_direct_archive_access_reports_source_and_creates_no_working_copy(tmp_pa
 
     assert result.exit_code == 0, result.output
     assert "Direct Archive Access" in result.output
-    assert f"Archived Shoot: {locations['archive'] / 'Video' / 'RAW' / 'Shoot'}" in result.output
+    assert f"Archived Shoot: {locations['archive'] / '1 Video' / 'Shoot'}" in result.output
     assert "Files available: 3" in result.output
     assert "Working Copy created: no" in result.output
     assert list(locations["laptop"].rglob("*")) == []

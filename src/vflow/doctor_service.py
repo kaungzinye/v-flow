@@ -101,6 +101,19 @@ def _location_checks(app_config: dict) -> list[dict]:
     return checks
 
 
+# Which command first creates each Archive root that v-flow writes into.
+CREATED_BY = {
+    "video": "by the first ingest",
+    "photos": "by the first ingest",
+    "exports": "by the first archive",
+    "projects": "by the first finish or 'v-flow assets add'",
+}
+# What a person needs to know about a root beyond whether it exists.
+ROOT_NOTES = {
+    "personal": ". It holds non-media personal files and v-flow does not manage its contents.",
+}
+
+
 def _layout_checks(app_config: dict) -> list[dict]:
     """The layout in force and whether its roots exist or can be created."""
     checks = []
@@ -137,7 +150,7 @@ def _layout_checks(app_config: dict) -> list[dict]:
     for key, parts in layout.items():
         root = Path(archive).joinpath(*parts)
         if root.is_dir():
-            checks.append(_check(OK, f"Archive root {key}: {root} exists"))
+            checks.append(_check(OK, f"Archive root {key}: {root} exists{ROOT_NOTES.get(key, '')}"))
         elif root.exists():
             checks.append(
                 _check(
@@ -146,9 +159,13 @@ def _layout_checks(app_config: dict) -> list[dict]:
                     f"Move it aside or run 'v-flow set layout.{key} <subpath>'.",
                 )
             )
+        elif key not in CREATED_BY:
+            checks.append(
+                _check(INFO, f"Archive root {key}: {root} is absent{ROOT_NOTES.get(key, '')}")
+            )
         elif _creatable(root):
             checks.append(
-                _check(OK, f"Archive root {key}: {root} will be created by the first ingest")
+                _check(OK, f"Archive root {key}: {root} will be created {CREATED_BY[key]}")
             )
         else:
             checks.append(
@@ -167,8 +184,8 @@ def _resolve_check(adapter_source=None) -> dict:
     except (ResolveUnavailableError, OSError) as error:
         return _check(
             INFO,
-            f"Resolve API: unavailable. {error} Only 'v-flow finish' and "
-            "'v-flow cleanup' need it.",
+            f"Resolve API: unavailable. {error} Only 'v-flow finish', "
+            "'v-flow cleanup', and Resolve-backed Project Asset commands need it.",
         )
     return _check(INFO, "Resolve API: reachable")
 

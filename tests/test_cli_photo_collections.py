@@ -41,7 +41,7 @@ def _write(path: Path, content: bytes) -> None:
 
 
 def _collection(archive: Path, name: str) -> Path:
-    return archive / "Photo" / "RAW" / name
+    return archive / "2 Photos" / name
 
 
 def _manifest(collection: Path) -> dict:
@@ -146,7 +146,7 @@ def test_identical_content_under_another_name_deduplicates(tmp_path, monkeypatch
     skipped = _manifest(tuesday)["deduplicated"]
     assert len(skipped) == 1
     assert skipped[0]["original_name"] == "DSC09999.ARW"
-    assert skipped[0]["existing_location"] == "Photo/RAW/Monday/DSC00001.ARW"
+    assert skipped[0]["existing_location"] == "2 Photos/Monday/DSC00001.ARW"
 
 
 def test_sidecars_follow_their_photo_into_a_suffixed_name(tmp_path, monkeypatch):
@@ -347,7 +347,7 @@ def test_filtered_ingest_keeps_checksum_dedup_and_manifest_records(tmp_path, mon
     skipped = manifest["deduplicated"]
     assert len(skipped) == 1
     assert skipped[0]["original_name"] == "DSC00811.ARW"
-    assert skipped[0]["existing_location"] == "Photo/RAW/Monday/DSC00001.ARW"
+    assert skipped[0]["existing_location"] == "2 Photos/Monday/DSC00001.ARW"
     assert (_collection(archive, "Monday") / "DSC00001.ARW.pp3").exists() is False
     assert {entry["name"] for entry in manifest["files"]} == {
         "DSC00812.ARW",

@@ -3,7 +3,7 @@
 Explain the storage choices before asking for paths:
 
 - **Archive** — the protected, long-term location for original media and retained outputs; usually an HDD.
-- **Exports** — the folder where rendered videos appear before v-flow copies them into long-term storage.
+- **Exports** — the local folder where renders land, one `YYYY-MM_Name` Story folder per trip, event, or series, before v-flow copies them into long-term storage.
 - **Working location** — a named laptop or fast drive that may hold temporary footage for editing.
 
 ## Configure
@@ -29,11 +29,14 @@ Explain the storage choices before asking for paths:
 
    Complete when the long-term Archive, Exports folder, at least one editing location, and laptop free-space reserve are explicit.
 
-   Two optional keys name where each media kind sits inside the Archive. Set them only when the user wants a layout other than the default, and keep each value a relative subpath of the Archive:
+   Five optional keys name where each root sits inside the Archive. Set them only when the user wants a layout other than the default, and keep each value a relative subpath of the Archive:
 
    ```bash
-   v-flow set layout.footage_raw <subpath>   # default Video/RAW
-   v-flow set layout.photo_raw <subpath>     # default Photo/RAW
+   v-flow set layout.video <subpath>     # default 1 Video: Shoots
+   v-flow set layout.photos <subpath>    # default 2 Photos: Collections
+   v-flow set layout.exports <subpath>   # default 3 Exports: Story exports
+   v-flow set layout.projects <subpath>  # default 4 Projects: Story Resolve/ and Assets/, plus Library/
+   v-flow set layout.personal <subpath>  # default 5 Personal: personal files v-flow leaves alone
    ```
 
 4. Run `v-flow doctor` again.

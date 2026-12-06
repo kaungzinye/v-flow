@@ -4,7 +4,7 @@ Move footage and photos between camera cards, long-term storage, and editing dri
 
 ## Wait, what does it do?
 
-v-flow is a CLI for people who shoot a lot of video and photos. It copies your camera card into a protected archive and proves the copy with checksums. It puts temporary copies on your editing SSD, saves finished videos and DaVinci Resolve backups, and deletes an editing copy only after verifying the archived original. Nothing is ever moved or deleted as a side effect of anything else.
+v-flow is a CLI for people who shoot a lot of video and photos. It copies your camera card into a protected archive and proves the copy with checksums. It puts temporary copies on your editing SSD, files everything you export by Story (a trip, event, or series), tracks derived Project Assets (either copied as kept files or recorded with rebuild recipes), saves DaVinci Resolve backups, and deletes an editing copy only after verifying the archived original. Nothing is ever moved or deleted as a side effect of anything else.
 
 You can drive it from the terminal, or just talk to Claude Code, Codex, or Cursor. The bundled skill teaches your agent the whole workflow.
 
@@ -45,7 +45,39 @@ Put a Shoot on your editing drive, and clean it up when you're done (cleanup ver
 
 ```bash
 v-flow checkout --shoot "2026-08-02_Ingest" --working-location work_ssd
-v-flow cleanup  --shoot "2026-08-02_Ingest" --working-location work_ssd --project "Summer Film" --confirm
+v-flow cleanup  --shoot "2026-08-02_Ingest" --working-location work_ssd --project "Iceland" --confirm
+```
+
+The archive drive is laid out by kind, and everything made is filed by Story, a folder named `YYYY-MM_Name` for the month it starts:
+
+```
+1 Video/<Shoot>/         camera video
+2 Photos/<Collection>/   camera photos
+3 Exports/<Story>/       finished videos, cutdowns, Selects/, Photos/, Drafts/
+4 Projects/<Story>/      Resolve/ backups and Assets/, plus a shared Library/
+5 Personal/              your own files, which v-flow leaves alone
+```
+
+Archive a Story's exports, or the loose one-offs into a yearly `YYYY_Misc` Story. Every copy is checksum-verified and the local files stay put:
+
+```bash
+v-flow archive --story "2026-06_Iceland" --dry-run
+v-flow archive --story "2026-06_Iceland"
+v-flow archive --loose
+```
+
+Archive derived Project Assets under a role subfolder, record rebuildable renders with a recipe, or prune superseded local files no Resolve timeline uses:
+
+```bash
+v-flow assets add --story "2026-06_Iceland" --source "./cleaned" --role cleaned --tier kept
+v-flow assets add --story "2026-06_Iceland" --source "./remotion/captions.mov" --role renders --tier rebuildable --recipe "npx remotion render Captions" --tool remotion --composition Captions
+v-flow assets prune --project "Iceland" --source "./remotion"
+```
+
+Moved media on the drive? Relink Resolve from a CSV of `old_path,new_path`:
+
+```bash
+v-flow relink --map moves.csv --all-projects --dry-run
 ```
 
 Or skip the flags entirely and ask your agent:
@@ -63,7 +95,7 @@ This is a personal tool that grew documentation. It works on macOS, it's tested,
 ## Docs
 
 - [The agent skill](skills/v-flow/SKILL.md): the workflow reference, branch by branch
-- [Domain language](CONTEXT.md): what Shoot, Collection, Archive, and friends mean precisely
+- [Domain language](CONTEXT.md): what Story, Shoot, Collection, Archive, and friends mean precisely
 - Every command: `v-flow --help`
 
 ## Contributing

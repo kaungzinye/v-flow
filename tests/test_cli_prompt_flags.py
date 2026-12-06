@@ -71,11 +71,11 @@ def _mixed_card(tmp_path: Path, name: str, days: list[int]) -> Path:
 
 
 def _shoot_names(archive: Path) -> list[str]:
-    return sorted(path.name for path in (archive / "Video" / "RAW").iterdir())
+    return sorted(path.name for path in (archive / "1 Video").iterdir())
 
 
 def _collection_names(archive: Path) -> list[str]:
-    return sorted(path.name for path in (archive / "Photo" / "RAW").iterdir())
+    return sorted(path.name for path in (archive / "2 Photos").iterdir())
 
 
 def test_an_overlap_without_an_answer_names_the_flags_and_copies_nothing(
@@ -96,7 +96,7 @@ def test_an_overlap_without_an_answer_names_the_flags_and_copies_nothing(
     )
     assert _shoot_names(locations["archive"]) == ["2026-08-02_Ingest"]
     assert not (
-        locations["archive"] / "Video" / "RAW" / "2026-08-02_Ingest" / "B_2.MP4"
+        locations["archive"] / "1 Video" / "2026-08-02_Ingest" / "B_2.MP4"
     ).exists()
 
 
@@ -135,7 +135,7 @@ def test_merge_into_adds_the_card_to_the_named_shoot(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.output
     assert _shoot_names(locations["archive"]) == ["2026-08-02_Ingest"]
     assert (
-        locations["archive"] / "Video" / "RAW" / "2026-08-02_Ingest" / "B_3.MP4"
+        locations["archive"] / "1 Video" / "2026-08-02_Ingest" / "B_3.MP4"
     ).is_file()
 
 
@@ -239,7 +239,7 @@ def test_merge_into_without_any_suggestion_stops_the_ingest(tmp_path, monkeypatc
 
     assert result.exit_code == 1
     assert "names no folder that overlaps these files" in result.output
-    assert not (locations["archive"] / "Video" / "RAW").exists()
+    assert not (locations["archive"] / "1 Video").exists()
 
 
 def _working_copy(tmp_path: Path) -> None:

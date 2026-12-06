@@ -68,11 +68,11 @@ def _card(tmp_path: Path, name: str, days: list[int]) -> Path:
 
 
 def _shoot(archive: Path, name: str) -> Path:
-    return archive / "Video" / "RAW" / name
+    return archive / "1 Video" / name
 
 
 def _collection(archive: Path, name: str) -> Path:
-    return archive / "Photo" / "RAW" / name
+    return archive / "2 Photos" / name
 
 
 def _manifest(folder: Path) -> dict:
@@ -80,7 +80,7 @@ def _manifest(folder: Path) -> dict:
 
 
 def _shoot_names(archive: Path) -> list[str]:
-    return sorted(path.name for path in (archive / "Video" / "RAW").iterdir())
+    return sorted(path.name for path in (archive / "1 Video").iterdir())
 
 
 def _at_a_terminal(monkeypatch) -> None:
