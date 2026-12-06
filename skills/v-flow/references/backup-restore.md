@@ -2,7 +2,7 @@
 
 Use this branch for an existing folder that is not a newly received camera card. A camera card belongs in Ingest because Ingest records every copied file in the Shoot manifest.
 
-In this branch, **Backup** copies an ordinary folder into the configured long-term Archive and keeps the source. **Restore** copies something out of the Archive and also keeps the archived source.
+In this branch, **Backup** copies an ordinary folder into the configured long-term Archive and keeps the source. It copies every file type, keeping relative paths, so documents and project files back up alongside media. Personal non-media files belong under `5 Personal/`. **Restore** copies something out of the Archive and also keeps the archived source.
 
 ## Back up a folder
 
@@ -14,6 +14,8 @@ In this branch, **Backup** copies an ordinary folder into the configured long-te
    v-flow backup --source <source> --destination <archive-relative-path> --dry-run
    ```
 
+   A file whose name and size already sit anywhere in the Archive counts as already present. Hidden files (`.DS_Store`, `._*`) are skipped. The run ends with a summary line of copied, already-present, and skipped counts.
+
    Complete when the files that would copy, files already present, and errors are visible.
 
 3. Explain that the source remains in place. After approval, run the same command without `--dry-run`.
@@ -24,7 +26,7 @@ In this branch, **Backup** copies an ordinary folder into the configured long-te
    v-flow verify-backup --source <source> --destination <destination>
    ```
 
-   Use `--archive-wide` only when the user intentionally wants filename-and-size matching anywhere beneath the destination instead of the same relative paths.
+   Add `--checksum` to compare SHA-256 checksums rather than sizes alone. Use `--archive-wide` only when the user intentionally wants filename-and-size matching anywhere beneath the destination instead of the same relative paths.
 
 Complete when the intended files exist at the destination and the source remains present.
 

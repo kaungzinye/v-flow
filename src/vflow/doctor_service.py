@@ -101,6 +101,19 @@ def _location_checks(app_config: dict) -> list[dict]:
     return checks
 
 
+# Which command first creates each Archive root that v-flow writes into.
+CREATED_BY = {
+    "video": "by the first ingest",
+    "photos": "by the first ingest",
+    "exports": "by the first archive",
+    "projects": "by the first finish or 'v-flow assets add'",
+}
+# What a person needs to know about a root beyond whether it exists.
+ROOT_NOTES = {
+    "personal": ". It holds non-media personal files and v-flow does not manage its contents.",
+}
+
+
 def _layout_checks(app_config: dict) -> list[dict]:
     """The layout in force and whether its roots exist or can be created."""
     checks = []
@@ -137,7 +150,7 @@ def _layout_checks(app_config: dict) -> list[dict]:
     for key, parts in layout.items():
         root = Path(archive).joinpath(*parts)
         if root.is_dir():
-            checks.append(_check(OK, f"Archive root {key}: {root} exists"))
+            checks.append(_check(OK, f"Archive root {key}: {root} exists{ROOT_NOTES.get(key, '')}"))
         elif root.exists():
             checks.append(
                 _check(
@@ -146,14 +159,13 @@ def _layout_checks(app_config: dict) -> list[dict]:
                     f"Move it aside or run 'v-flow set layout.{key} <subpath>'.",
                 )
             )
-        elif _creatable(root):
-            created_when = (
-                "when Project Assets are added"
-                if key == "project_assets"
-                else "by the first ingest"
-            )
+        elif key not in CREATED_BY:
             checks.append(
-                _check(OK, f"Archive root {key}: {root} will be created {created_when}")
+                _check(INFO, f"Archive root {key}: {root} is absent{ROOT_NOTES.get(key, '')}")
+            )
+        elif _creatable(root):
+            checks.append(
+                _check(OK, f"Archive root {key}: {root} will be created {CREATED_BY[key]}")
             )
         else:
             checks.append(

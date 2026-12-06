@@ -49,7 +49,7 @@ def test_ingest_accepts_mkv_webm_and_m4v_containers(tmp_path, monkeypatch):
     result = runner.invoke(app, ["ingest", "-s", str(source), "-n", "ScreenCaptures"])
 
     assert result.exit_code == 0, result.output
-    shoot = archive / "Video" / "RAW" / "ScreenCaptures"
+    shoot = archive / "1 Video" / "ScreenCaptures"
     assert (shoot / "2026-11-24 20-57-34.mkv").read_bytes() == b"obs-recording"
     assert (shoot / "browser_capture.webm").read_bytes() == b"webm-capture"
     assert (shoot / "screen_demo.m4v").read_bytes() == b"m4v-demo"
@@ -81,7 +81,7 @@ def test_ingest_files_filter_matches_obs_timestamp_mkv_name(tmp_path, monkeypatc
     )
 
     assert result.exit_code == 0, result.output
-    shoot = archive / "Video" / "RAW" / "OBS_Select"
+    shoot = archive / "1 Video" / "OBS_Select"
     assert (shoot / "2026-11-24 20-57-34.mkv").read_bytes() == b"target-obs"
     assert not (shoot / "2026-11-24 21-15-00.mkv").exists()
 
@@ -94,10 +94,10 @@ def test_backup_includes_mkv_and_webm(tmp_path, monkeypatch):
 
     result = runner.invoke(
         app,
-        ["backup", "-s", str(source), "-d", "Video/RAW/OBSBackup"],
+        ["backup", "-s", str(source), "-d", "1 Video/OBSBackup"],
     )
 
     assert result.exit_code == 0, result.output
-    dest = archive / "Video" / "RAW" / "OBSBackup"
+    dest = archive / "1 Video" / "OBSBackup"
     assert (dest / "2026-11-24 20-57-34.mkv").read_bytes() == b"obs-recording"
     assert (dest / "clip.webm").read_bytes() == b"webm-recording"

@@ -1,8 +1,8 @@
 # Manage derived Project Assets
 
-A **Project Asset** is derived media created during editing for one Resolve Project that is neither a Camera Original nor a Final Video, such as Remotion renders, censored cuts, cleaned audio, script-made crops, or frame-rate conforms.
+A **Project Asset** is derived media created during editing for one Story that is neither a Camera Original nor a Story export, such as Remotion renders, censored cuts, cleaned audio, script-made crops, or frame-rate conforms.
 
-Each Project owns one folder under the configured Project Assets root (`Project Assets/<Project>` by default, configurable via `v-flow set layout.project_assets <subpath>`). Unlike flat Shoots, role subfolders such as `renders/`, `cleaned/`, `censored/`, and `conforms/` are preserved. The folder carries a hidden SHA-256 manifest (`.vflow-manifest.json`).
+A Story's Project Assets live in `Assets/` inside its folder under the projects root: `4 Projects/<Story>/Assets` by default, with the root configurable via `v-flow set layout.projects <subpath>`. The Story's Resolve backups sit beside them in `Resolve/`, and shared SFX, songs, and LUTs live in `4 Projects/Library/`. Unlike flat Shoots, role subfolders such as `renders/`, `cleaned/`, `censored/`, and `conforms/` are preserved. The folder carries a hidden SHA-256 manifest (`.vflow-manifest.json`).
 
 Every Project Asset belongs to one of two tiers:
 
@@ -11,36 +11,36 @@ Every Project Asset belongs to one of two tiers:
 
 ## Add Project Assets
 
-1. Resolve the Project name, the local source file or folder, the optional role subfolder, and the tier (`kept` or `rebuildable`). For `rebuildable`, confirm the rebuild recipe text and any optional recipe fields.
+1. Resolve the Story name (`YYYY-MM_Name` or `YYYY_Misc`), the local source file or folder, the optional role subfolder, and the tier (`kept` or `rebuildable`). For `rebuildable`, confirm the rebuild recipe text and any optional recipe fields.
 
 2. Preview first without writing anything:
 
    ```bash
-   v-flow assets add --project <project> --source <path> --role <role> --tier kept --dry-run
-   v-flow assets add --project <project> --source <path> --role <role> --tier rebuildable --recipe "<how>" [--tool <tool>] [--composition <id>] [--repo <repo>] [--commit <sha>] [--script <path>] [--input <path>] [--archive] --dry-run
+   v-flow assets add --story <story> --source <path> --role <role> --tier kept --dry-run
+   v-flow assets add --story <story> --source <path> --role <role> --tier rebuildable --recipe "<how>" [--tool <tool>] [--composition <id>] [--repo <repo>] [--commit <sha>] [--script <path>] [--input <path>] [--archive] --dry-run
    ```
 
    Summarize the planned files, tiers, destinations, and any conflicts.
 
 3. After approval, run the same command without `--dry-run`. Source files are never moved or deleted.
 
-   Complete when kept files are copied and verified (or rebuildable recipes are written) in the Project's hidden manifest.
+   Complete when kept files are copied and verified (or rebuildable recipes are written) in the Story's hidden Assets manifest.
 
 ## List and verify Project Assets
 
-List a Project's manifest, optionally filtered by `--role` or `--tier`, and pass `--verify` to check archived SHA-256 checksums on disk:
+List a Story's manifest, optionally filtered by `--role` or `--tier`, and pass `--verify` to check archived SHA-256 checksums on disk:
 
 ```bash
-v-flow assets list --project <project> [--role <role>] [--tier kept|rebuildable] [--verify]
+v-flow assets list --story <story> [--role <role>] [--tier kept|rebuildable] [--verify]
 ```
 
 ## Check out and clean up a Project Assets Working Copy
 
-1. Offer Checkout to a named Working Location (`<working_root>/<project_assets>/<Project>`) or Direct Archive Access. Preview Checkout first:
+1. Offer Checkout to a named Working Location (`<working_root>/4 Projects/<Story>/Assets`) or Direct Archive Access. Preview Checkout first:
 
    ```bash
-   v-flow assets checkout --project <project> --working-location <name> --dry-run
-   v-flow assets checkout --project <project> --direct-archive-access
+   v-flow assets checkout --story <story> --working-location <name> --dry-run
+   v-flow assets checkout --story <story> --direct-archive-access
    ```
 
    Only archived assets are copied. Recipe-only rebuildables are listed with their rebuild instructions. After approval, run without `--dry-run`.
@@ -48,15 +48,15 @@ v-flow assets list --project <project> [--role <role>] [--tier kept|rebuildable]
 2. To remove a Project Assets Working Copy, preview every safety gate first (Archive safety, Archive checksum verification, Working Copy checksum verification, and Resolve relink validation):
 
    ```bash
-   v-flow assets cleanup --project <project> --working-location <name> --dry-run
+   v-flow assets cleanup --story <story> --working-location <name> --dry-run
    ```
 
-   Pass `--resolve-project <name>` if the Resolve Project name differs from `--project`.
+   Pass `--resolve-project <name>` if the Resolve project name differs from the Story.
 
 3. Summarize the verified files and Resolve checks. Obtain explicit user approval, then run with `--confirm`:
 
    ```bash
-   v-flow assets cleanup --project <project> --working-location <name> --confirm
+   v-flow assets cleanup --story <story> --working-location <name> --confirm
    ```
 
    Use `--skip-resolve-validation` only when the user explicitly accepts that risk. Archive verification and `--confirm` still apply.
@@ -68,19 +68,19 @@ When superseded renders or scratch files pile up in a local folder (such as `r4`
 1. Run a read-only listing first to see which local files are used by any timeline in the Resolve Project and which are unused:
 
    ```bash
-   v-flow assets prune --project <project> --source <local-dir>
+   v-flow assets prune --project <resolve-project> --source <local-dir>
    ```
 
 2. To delete unused files, preview the deletion first:
 
    ```bash
-   v-flow assets prune --project <project> --source <local-dir> --delete --dry-run
+   v-flow assets prune --project <resolve-project> --source <local-dir> --delete --dry-run
    ```
 
 3. Review the exact unused file list with the user. Only after explicit approval, run with `--delete --confirm`:
 
    ```bash
-   v-flow assets prune --project <project> --source <local-dir> --delete --confirm
+   v-flow assets prune --project <resolve-project> --source <local-dir> --delete --confirm
    ```
 
    Pruning refuses any folder inside the Archive and refuses to delete when the Resolve Project has zero timelines.

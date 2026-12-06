@@ -62,11 +62,11 @@ def _write(path: Path, content: bytes) -> None:
 
 
 def _shoot(archive: Path, name: str) -> Path:
-    return archive / "Video" / "RAW" / name
+    return archive / "1 Video" / name
 
 
 def _collection(archive: Path, name: str) -> Path:
-    return archive / "Photo" / "RAW" / name
+    return archive / "2 Photos" / name
 
 
 def _manifest(directory: Path) -> dict:
@@ -161,8 +161,8 @@ def test_auto_names_the_shoot_and_the_collection_alike(tmp_path, monkeypatch):
     result = runner.invoke(app, ["ingest", "-s", str(source), "--auto"])
 
     assert result.exit_code == 0, result.output
-    shoots = list((archive / "Video" / "RAW").iterdir())
-    collections = list((archive / "Photo" / "RAW").iterdir())
+    shoots = list((archive / "1 Video").iterdir())
+    collections = list((archive / "2 Photos").iterdir())
     assert len(shoots) == 1 and len(collections) == 1
     assert shoots[0].name == collections[0].name
     assert shoots[0].name.endswith("_Ingest")
@@ -177,7 +177,7 @@ def test_a_card_without_photos_creates_no_collection(tmp_path, monkeypatch):
 
     assert result.exit_code == 0, result.output
     assert (_shoot(archive, "Footage Only") / "C0001.MP4").is_file()
-    assert not (archive / "Photo" / "RAW").exists()
+    assert not (archive / "2 Photos").exists()
     assert "Collection" not in result.output
 
 
@@ -190,7 +190,7 @@ def test_a_card_without_footage_creates_no_shoot(tmp_path, monkeypatch):
 
     assert result.exit_code == 0, result.output
     assert (_collection(archive, "Photos Only") / "DSC00811.ARW").is_file()
-    assert not (archive / "Video" / "RAW").exists()
+    assert not (archive / "1 Video").exists()
     assert "Shoot" not in result.output
 
 
@@ -203,8 +203,8 @@ def test_a_source_holding_neither_footage_nor_photos_stops_the_ingest(tmp_path, 
 
     assert result.exit_code == 1
     assert "No footage or photos found in the source directory." in result.output
-    assert not (archive / "Video").exists()
-    assert not (archive / "Photo").exists()
+    assert not (archive / "1 Video").exists()
+    assert not (archive / "2 Photos").exists()
 
 
 def test_camera_thumbnails_stay_out_of_a_collection(tmp_path, monkeypatch):
@@ -216,7 +216,7 @@ def test_camera_thumbnails_stay_out_of_a_collection(tmp_path, monkeypatch):
     result = runner.invoke(app, ["ingest", "-s", str(source), "-n", "Footage Only"])
 
     assert result.exit_code == 0, result.output
-    assert not (archive / "Photo").exists()
+    assert not (archive / "2 Photos").exists()
     excluded = {
         item["source_relative_path"]: item
         for item in _manifest(_shoot(archive, "Footage Only"))["excluded"]
@@ -324,5 +324,5 @@ def test_each_kind_deduplicates_against_what_is_already_archived(tmp_path, monke
     assert _names(_collection(archive, "Tuesday")) == [".vflow-manifest.json"]
     clip = _manifest(_shoot(archive, "Tuesday"))["deduplicated"][0]
     frame = _manifest(_collection(archive, "Tuesday"))["deduplicated"][0]
-    assert clip["existing_location"] == "Video/RAW/Monday/C0001.MP4"
-    assert frame["existing_location"] == "Photo/RAW/Monday/DSC00001.ARW"
+    assert clip["existing_location"] == "1 Video/Monday/C0001.MP4"
+    assert frame["existing_location"] == "2 Photos/Monday/DSC00001.ARW"

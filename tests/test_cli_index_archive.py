@@ -41,11 +41,11 @@ def _write(path: Path, content: bytes) -> None:
 
 
 def _shoot(archive: Path, name: str) -> Path:
-    return archive / "Video" / "RAW" / name
+    return archive / "1 Video" / name
 
 
 def _collection(archive: Path, name: str) -> Path:
-    return archive / "Photo" / "RAW" / name
+    return archive / "2 Photos" / name
 
 
 def _manifest(folder: Path) -> dict:
@@ -99,7 +99,7 @@ def test_indexing_a_collection_uses_the_collection_identity(tmp_path, monkeypatc
     old = _collection(archive, "2019 Trip")
     _write(old / "DSC00001.ARW", b"legacy-frame")
 
-    result = runner.invoke(app, ["index", "-f", "Photo/RAW/2019 Trip"])
+    result = runner.invoke(app, ["index", "-f", "2 Photos/2019 Trip"])
 
     assert result.exit_code == 0, result.output
     manifest = _manifest(old)
@@ -118,8 +118,8 @@ def test_index_all_covers_both_media_kinds(tmp_path, monkeypatch):
 
     assert result.exit_code == 0, result.output
     assert "Indexed 2 folder(s)" in result.output
-    assert "Video/RAW/2019_Handmade" in result.output
-    assert "Photo/RAW/2019 Trip" in result.output
+    assert "1 Video/2019_Handmade" in result.output
+    assert "2 Photos/2019 Trip" in result.output
     assert len(_manifest(shoot)["files"]) == 1
     assert len(_manifest(collection)["files"]) == 1
 
@@ -241,7 +241,7 @@ def test_indexed_folders_participate_in_ingest_dedup(tmp_path, monkeypatch):
     assert "0 copied, 0 already verified, 1 deduplicated" in result.output
     assert reads.get("C0001.MP4", 0) == 0
     skipped = _manifest(_shoot(archive, "Fresh"))["deduplicated"]
-    assert skipped[0]["existing_location"] == "Video/RAW/2019_Handmade/C0001.MP4"
+    assert skipped[0]["existing_location"] == "1 Video/2019_Handmade/C0001.MP4"
 
 
 def test_indexed_collections_participate_in_photo_ingest_dedup(tmp_path, monkeypatch):
@@ -256,7 +256,7 @@ def test_indexed_collections_participate_in_photo_ingest_dedup(tmp_path, monkeyp
 
     assert result.exit_code == 0, result.output
     skipped = _manifest(_collection(archive, "Fresh"))["deduplicated"]
-    assert skipped[0]["existing_location"] == "Photo/RAW/2019 Trip/DSC00001.ARW"
+    assert skipped[0]["existing_location"] == "2 Photos/2019 Trip/DSC00001.ARW"
 
 
 def test_dry_run_reports_folder_count_and_bytes_without_reading(tmp_path, monkeypatch):
@@ -320,7 +320,7 @@ def test_a_name_in_both_roots_asks_for_a_path(tmp_path, monkeypatch):
 
     assert result.exit_code == 1
     assert "names both a Shoot and a Collection" in result.output
-    assert "Video/RAW/Iceland" in result.output
+    assert "1 Video/Iceland" in result.output
 
 
 def test_index_never_schedules_itself(tmp_path, monkeypatch):

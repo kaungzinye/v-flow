@@ -22,20 +22,25 @@ CHUNK_SIZE = 1024 * 1024
 # an Import Batch.
 INDEXED_SOURCE = "indexed-in-place"
 
-# Where each media kind keeps its flat folders by default, and what the folder
-# identity is called inside a manifest. A configured layout replaces the subpaths
-# and reaches this module as a mapping of the same shape.
+# Where each Archive root sits by default, and what the folder identity is called
+# inside a manifest. A configured layout replaces the subpaths and reaches this
+# module as a mapping of the same shape.
 RAW_SUBPATHS = {
-    "video": ("Video", "RAW"),
-    "photo": ("Photo", "RAW"),
-    "project_assets": ("Project Assets",),
+    "video": ("1 Video",),
+    "photo": ("2 Photos",),
+    "exports": ("3 Exports",),
+    "projects": ("4 Projects",),
+    "personal": ("5 Personal",),
 }
 IDENTITY_KEYS = {
     "video": "shoot",
     "photo": "collection",
-    "project_assets": "project",
 }
-RAW_SUBPATH = RAW_SUBPATHS["video"]
+
+# Inside one Story's folder under the projects root: the Project Backups Resolve
+# writes, and the Story's Project Assets.
+PROJECT_BACKUPS_FOLDER = "Resolve"
+PROJECT_ASSETS_FOLDER = "Assets"
 
 # Media kinds that ingest accepts into a Shoot folder. Add a kind here to widen
 # the include policy. Everything else on the card counts as non-footage.
@@ -109,10 +114,23 @@ def shoot_directory(
     return raw_root(archive, kind, layout) / shoot
 
 
-def project_assets_directory(
-    archive: Path, project: str, layout: Optional[Layout] = None
+def story_project_directory(
+    archive: Path, story: str, layout: Optional[Layout] = None
 ) -> Path:
-    return raw_root(archive, "project_assets", layout) / project
+    """One Story's folder under the projects root."""
+    return raw_root(archive, "projects", layout) / story
+
+
+def project_assets_directory(
+    archive: Path, story: str, layout: Optional[Layout] = None
+) -> Path:
+    return story_project_directory(archive, story, layout) / PROJECT_ASSETS_FOLDER
+
+
+def project_backups_directory(
+    archive: Path, story: str, layout: Optional[Layout] = None
+) -> Path:
+    return story_project_directory(archive, story, layout) / PROJECT_BACKUPS_FOLDER
 
 
 def checksum(

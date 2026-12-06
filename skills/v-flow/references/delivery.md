@@ -1,44 +1,70 @@
-# Save finished videos and the Resolve project
+# Archive Story exports and the Resolve project
 
-First identify what the user wants to retain:
+Everything the user makes is filed by **Story**: a trip, event, or series, in a folder named `YYYY-MM_Name` for the month it starts (such as `2026-06_Iceland`). A one-off video with no Story belongs to the yearly `YYYY_Misc` Story.
 
-- **Final Video** — a completed edited timeline export.
-- **Graded Select** — a chosen source clip exported with its Resolve grade baked in for viewing or reuse.
-- **Project Backup** — a portable Resolve snapshot containing the edit and grades without duplicating the original footage.
+A local Story folder under the configured Exports location holds:
 
-## Save a finished video or graded clip
+- finished videos and their cutdowns (TikTok, LinkedIn, vertical versions) at the top level, with sidecars (`.srt`, `.ttml`, `.wav`, `.mp3`) beside them
+- `Selects/` for graded single clips
+- `Photos/` for photo exports
+- `Drafts/` for drafts
+- `Tests/` for test renders, which stay local
 
-**Archive** copies and verifies one of these exports in long-term storage.
+## Archive a Story
 
-1. Ask whether the file is a complete edited video or a reusable graded clip.
-   - For a Final Video, resolve the Project and file beneath `Exports/Final Videos/<Project>`.
-   - For a Graded Select, resolve the Shoot and file beneath `Exports/Graded Selects/<Shoot>`.
+**Archive** copies the local Story folder to `3 Exports/<Story>/` in the Archive, every file type, subfolders kept. Hidden files (`.DS_Store`, `._*`) and `Tests/` stay local. Each copy is verified by SHA-256 and recorded in the Story's hidden `.vflow-manifest.json`. Local files are never moved or deleted.
 
-   Complete when the file type, owner name, and relative filename are exact.
+1. Resolve the Story folder name. If the user's folder does not follow `YYYY-MM_Name` or `YYYY_Misc`, ask them to rename it first. The command refuses other names.
 
-2. Run the matching preview:
+2. Preview:
 
    ```bash
-   v-flow archive --type final-video --project <project> --file <file> --dry-run
-   v-flow archive --type graded-select --shoot <shoot> --file <file> --dry-run
+   v-flow archive --story <story> --dry-run
+   v-flow archive --story <story> --file <name> [--file <name> ...] --dry-run
    ```
 
-   Summarize the source and destination. Continue without `--dry-run` after approval.
+   `--file` takes a file name or a Story-relative path such as `Selects/A001.mov`. The preview lists each file as Would copy, Already archived, or Conflict.
 
-   Complete when the Archive checksum verifies and the local export remains present.
+   Complete when the user has seen what copies and every conflict.
 
-3. Report the local path, Archive path, copied or already-verified result, and checksum.
+3. A Conflict is a file at the same archived path with different content. The command stops and changes nothing while any conflict remains. Ask the user which version to keep and to rename the other, then preview again.
+
+4. After approval, run the same command without `--dry-run`. Re-running is safe: files already archived with the same checksum are reported and skipped.
+
+   Complete when every file is copied or already archived and the local Story folder is unchanged.
+
+## Archive loose one-offs
+
+Files at the top level of the local Exports folder, outside any Story folder, file into `3 Exports/<YYYY>_Misc/`. The year comes from the file's embedded creation time when ffprobe is available, else its modification time.
+
+```bash
+v-flow archive --loose --dry-run
+v-flow archive --loose
+```
+
+Summarize which `YYYY_Misc` Story each file lands in before running without `--dry-run`.
 
 ## Save the Resolve project
 
-**Finish** completes a Project when its required Final Videos and a portable Project Backup are verified in long-term storage. Finish also reports whether the Project Assets used in Resolve timelines are archived or recorded. Finish keeps local files.
+**Finish** completes a Story when every local export is archived and a portable Project Backup is verified at `4 Projects/<Story>/Resolve/`. Finish also reports the Story's Project Assets from `4 Projects/<Story>/Assets/`. Finish keeps local files.
 
-1. Resolve the Project in the user's language and confirm which final outputs belong to it.
-2. Run `v-flow finish --project <project> --dry-run`.
-3. Explain the planned Resolve backup, any missing retained output, and the Project Assets summary. After approval, run `v-flow finish --project <project>`.
-4. Report retained videos, the Project Backup path, copied or already-present files, Project Assets status (archived, recorded, or untracked), and local retention.
+1. Resolve the Story and its Resolve project name. Pass `--resolve-project` when the Resolve project is named differently from the Story folder.
+2. Run `v-flow finish --story <story> [--resolve-project <name>] --dry-run`.
+3. Explain the planned Resolve backup, any export not yet archived, and the Project Assets summary. After approval, run without `--dry-run`.
+4. Report verified exports, the Project Backup path, copied or already-present backups, Project Assets status (archived, recorded, or untracked), and local retention.
 
 Complete when Resolve exports a verified Project Backup with stills and LUTs and every local file remains present.
+
+## Relink Resolve after media moved
+
+When files moved on the drive, relink Resolve from a CSV whose header is `old_path,new_path`:
+
+```bash
+v-flow relink --map <csv> --project <resolve-project> --dry-run
+v-flow relink --map <csv> --all-projects --dry-run
+```
+
+The preview reports per project the items matched, the items already at a new path, and old paths no item uses. After approval, run without `--dry-run` and report relinked and unresolved items.
 
 ## Copy metadata
 
@@ -52,6 +78,7 @@ Complete when updated and unmatched targets are reported.
 
 ## Safety gates
 
-- Associate a Final Video with a Project and a Graded Select with a Shoot.
+- Name every Story `YYYY-MM_Name` or `YYYY_Misc`.
 - Keep Archive and Finish copy-only.
+- Stop on any archive conflict and let the user choose.
 - Access Resolve through the supported adapter.

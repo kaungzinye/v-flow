@@ -21,17 +21,20 @@ from .assets_service import (
 from .checkout_service import checkout_shoot, report_checkout
 from .cleanup_service import delete_working_copy, prepare_cleanup, report_cleanup
 from .doctor_service import diagnose, report_doctor
-from .export_archive import archive_export, report_archive
 from .finish_service import finish_project, report_finish
 from .index_service import index_archive, report_index
+from .relink_service import read_relink_map, relink_projects, report_relink
 from .resolve_adapter import ResolveUnavailableError, get_resolve_adapter
 from .restore_service import report_restore, restore_archive_asset
 from .shoot_manifest import safe_subpath
+from .stories import safe_story
+from .story_archive import archive_loose, archive_story, report_story_archive
 
 app = typer.Typer()
 assets_app = typer.Typer(
-    help="Manage derived Project Assets: add kept or rebuildable assets, list them, "
-    "check out and clean up Working Copies, and prune unused local versions."
+    help="Manage a Story's derived Project Assets under its Assets/ folder in the projects "
+    "root: add kept or rebuildable assets, list them, check out and clean up Working Copies, "
+    "and prune unused local versions."
 )
 app.add_typer(assets_app, name="assets")
 
@@ -62,8 +65,8 @@ def ingest(
     """
     Copies one card's footage into a flat Shoot and its photos into a flat Collection.
 
-    Footage lands in Video/RAW/<shoot> and photos in Photo/RAW/<collection> by default, and
-    'v-flow set layout.footage_raw' moves either root. The Collection carries the Shoot name
+    Footage lands in '1 Video/<shoot>' and photos in '2 Photos/<collection>' by default, and
+    'v-flow set layout.video' or 'v-flow set layout.photos' moves either root. The Collection carries the Shoot name
     unless --collection names it. A card without footage creates no Shoot, and
     a card without photos creates no Collection. Editing sidecars (.pp3, .xmp) ride beside
     the photo they belong to, including when --files selects the photo.
@@ -110,7 +113,7 @@ def index(
         "--folder",
         "-f",
         help="Shoot or Collection to index, by folder name or Archive-relative path "
-        "such as 'Photo/RAW/2019 Trip'. Repeatable.",
+        "such as '2 Photos/2019 Trip'. Repeatable.",
     ),
     all_folders: bool = typer.Option(
         False,
@@ -125,8 +128,8 @@ def index(
 ):
     """Give existing folders a complete Shoot Manifest by hashing them in place.
 
-    Indexing walks the flat folders under the configured footage and photo roots, Video/RAW
-    and Photo/RAW by default, hashes every file a manifest does not cover yet, and writes
+    Indexing walks the flat folders under the configured footage and photo roots, '1 Video'
+    and '2 Photos' by default, hashes every file a manifest does not cover yet, and writes
     the checksums into the folder's hidden Shoot Manifest. It is purely additive: nothing moves, nothing is renamed, and the
     folder's visible contents stay byte-for-byte identical. A Partial Shoot Manifest
     left by ingest is completed rather than recomputed, and an interrupted run resumes
@@ -335,62 +338,75 @@ def list_duplicates_cmd(
 
 @app.command()
 def archive(
-    export_type: str = typer.Option(
-        ...,
-        "--type",
-        help="Export type: 'final-video' or 'graded-select'.",
+    story: Optional[str] = typer.Option(
+        None,
+        "--story",
+        help="Local Story folder under Exports to archive, named YYYY-MM_Name or YYYY_Misc.",
     ),
-    file: str = typer.Option(
-        ...,
+    files: list[str] = typer.Option(
+        None,
         "--file",
         "-f",
-        help="Filename beneath the selected local Exports category.",
+        help="Archive only this file of the Story, by name or Story-relative path. Repeatable.",
     ),
-    project: Optional[str] = typer.Option(
-        None,
-        "--project",
-        "-p",
-        help="Project identity for a Final Video.",
-    ),
-    shoot: Optional[str] = typer.Option(
-        None,
-        "--shoot",
-        "-n",
-        help="Shoot identity for a Graded Select.",
+    loose: bool = typer.Option(
+        False,
+        "--loose",
+        help="Archive the loose files at the top of Exports into their yearly YYYY_Misc Story.",
     ),
     dry_run: bool = typer.Option(
         False,
         "--dry-run",
-        help="Verify and preview the archive operation without copying.",
+        help="List what would copy, what is already archived, and conflicts, without copying.",
     ),
 ):
-    """Copy and verify a retained export without deleting any local files."""
+    """Copy and verify a Story's exports into the Archive without deleting any local files.
+
+    Every file in the local Story folder copies to the Archive's exports root with its
+    subfolders (Selects/, Photos/, Drafts/), verified by SHA-256 and recorded in the
+    Story's hidden manifest. Hidden files and the Story's Tests/ folder stay local.
+    """
+    if bool(story) == loose:
+        typer.echo("Pass exactly one of --story <Story> or --loose.", err=True)
+        raise typer.Exit(code=1)
+    if loose and files:
+        typer.echo("--file selects files inside a --story, not --loose exports.", err=True)
+        raise typer.Exit(code=1)
     app_config = config.load_config()
     exports = config.get_location(app_config, "exports")
     archive_path = config.get_location(app_config, "archive")
+    layout = config.get_layout(app_config)
     try:
-        result = archive_export(
-            exports,
-            archive_path,
-            export_type,
-            file,
-            project=project,
-            shoot=shoot,
-            dry_run=dry_run,
-        )
+        if loose:
+            result = archive_loose(exports, archive_path, dry_run=dry_run, layout=layout)
+        else:
+            result = archive_story(
+                exports,
+                archive_path,
+                story,
+                files=list(files or []) or None,
+                dry_run=dry_run,
+                layout=layout,
+            )
     except (OSError, ValueError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(code=1)
-    report_archive(result)
+    report_story_archive(result)
+    if result["conflicts"]:
+        raise typer.Exit(code=1)
 
 
 @app.command()
 def finish(
-    project: str = typer.Option(
+    story: str = typer.Option(
         ...,
-        "--project",
-        "-p",
-        help="Project identity whose retained outputs and Project Backup must verify.",
+        "--story",
+        help="Story whose archived exports must verify, named YYYY-MM_Name or YYYY_Misc.",
+    ),
+    resolve_project: Optional[str] = typer.Option(
+        None,
+        "--resolve-project",
+        help="Resolve project to back up when its name differs from the Story.",
     ),
     dry_run: bool = typer.Option(
         False,
@@ -398,24 +414,76 @@ def finish(
         help="Verify retained outputs and preview the Project Backup export.",
     ),
 ):
-    """Finish a Project through Resolve without removing local files."""
+    """Finish a Story through Resolve without removing local files.
+
+    Finish checks that every local export of the Story is archived, writes the Resolve
+    Project Backup to the Story's Resolve/ folder under the projects root, and reports the
+    Story's Project Assets.
+    """
     app_config = config.load_config()
     exports = config.get_location(app_config, "exports")
     archive_path = config.get_location(app_config, "archive")
     try:
+        safe_story(story)
         adapter = None if dry_run else get_resolve_adapter()
         result = finish_project(
             exports,
             archive_path,
-            project,
+            story,
             adapter,
             dry_run=dry_run,
             layout=config.get_layout(app_config),
+            resolve_project=resolve_project,
         )
     except (OSError, ResolveUnavailableError, ValueError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(code=1)
     report_finish(result)
+
+
+@app.command()
+def relink(
+    map_path: Path = typer.Option(
+        ...,
+        "--map",
+        help="CSV with header 'old_path,new_path', one media file per line.",
+    ),
+    project: Optional[str] = typer.Option(
+        None,
+        "--project",
+        "-p",
+        help="Resolve project whose media pool to relink.",
+    ),
+    all_projects: bool = typer.Option(
+        False,
+        "--all-projects",
+        help="Relink every Resolve project in the current Project Library folder.",
+    ),
+    dry_run: bool = typer.Option(
+        False,
+        "--dry-run",
+        help="Report matched, already-correct, and unmatched paths without changing Resolve.",
+    ),
+):
+    """Point Resolve media-pool items at moved files, using an old_path,new_path map.
+
+    Every media-pool item whose File Path is an old_path relinks to its new_path. The
+    report names, per project, the items matched, those already at a new_path, and the
+    old paths no item uses.
+    """
+    if bool(project) == all_projects:
+        typer.echo("Pass exactly one of --project <name> or --all-projects.", err=True)
+        raise typer.Exit(code=1)
+    try:
+        mapping = read_relink_map(map_path)
+        adapter = get_resolve_adapter()
+        result = relink_projects(adapter, mapping, project, dry_run)
+    except (OSError, ResolveUnavailableError, ValueError) as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(code=1)
+    report_relink(result)
+    if any(item["unresolved"] for item in result["projects"]):
+        raise typer.Exit(code=1)
 
 
 @app.command()
@@ -497,7 +565,7 @@ def cleanup(
 def consolidate(
     source: str = typer.Option(..., "--source", "-s", help="Source directory to scan for unique files"),
     output_folder: str = typer.Option(None, "--output-folder", "-o", help="Name of the folder to create in the archive for unique media (required if --destination not provided)"),
-    destination: str = typer.Option(None, "--destination", "-d", help="Path relative to archive root (e.g., 'Video/Graded'). If provided, uses this instead of --output-folder."),
+    destination: str = typer.Option(None, "--destination", "-d", help="Path relative to archive root (e.g., '5 Personal/Scans'). If provided, uses this instead of --output-folder."),
     files: list[str] = typer.Option(None, "--files", "-f", help="Optional: Specific filenames, patterns, or ranges to process (e.g., 'C3317' or 'project1'). Can specify multiple times. If omitted, processes all files."),
     tags: str = typer.Option(None, "--tags", "-t", help="Optional: Comma-separated metadata tags to add to copied files"),
 ):
@@ -505,11 +573,11 @@ def consolidate(
     Finds and copies unique media from a source drive into the archive.
     
     Can be used for general consolidation (with --output-folder) or for backing up exports
-    to a specific location (with --destination, e.g., "Video/Graded").
+    to a specific location (with --destination, e.g., "5 Personal/Scans").
     
     Examples:
     - Consolidate all files: consolidate --source "/path/to/source" --output-folder "NewFolder"
-    - Backup specific projects: consolidate --source "/path/to/exports" --destination "Video/Graded" --files "project1" --files "project2"
+    - Backup specific projects: consolidate --source "/path/to/exports" --destination "5 Personal/Scans" --files "project1" --files "project2"
     """
     if not output_folder and not destination:
         typer.echo("Either --output-folder or --destination must be provided.", err=True)
@@ -534,16 +602,18 @@ def consolidate(
 @app.command()
 def backup(
     source: str = typer.Option(..., "--source", "-s", help="Source directory to back up (e.g., '~/Desktop/Ingest')."),
-    destination: str = typer.Option(..., "--destination", "-d", help="Path relative to archive root (e.g., 'Video/RAW/2025-10-12_Shoot')."),
+    destination: str = typer.Option(..., "--destination", "-d", help="Path relative to archive root (e.g., '5 Personal/Documents')."),
     files: list[str] = typer.Option(None, "--files", "-f", help="Optional: Specific filenames, patterns, or ranges to back up (e.g., 'C3317' or 'C3317-C3351'). Can specify multiple times. If omitted, processes all files."),
     tags: str = typer.Option(None, "--tags", "-t", help="Optional: Comma-separated metadata tags to add to copied files."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Analyze what would be backed up without copying any files."),
 ):
     """
-    Backs up media from an arbitrary source folder into the archive with duplicate checks.
+    Backs up every file in a source folder into the archive with duplicate checks.
 
-    This is a friendly wrapper around the consolidate logic, intended for backing up
-    ingest folders or project folders (e.g., Desktop/Ingest) into your archive drive.
+    Every file type copies, keeping its relative path. A file whose name and size
+    already sit anywhere in the archive counts as already present, and hidden files
+    (.DS_Store, ._ forks) are skipped. The run ends with a summary of copied,
+    already-present, and skipped counts.
 
     Use --dry-run first to see which files are not already in the archive.
     """
@@ -561,6 +631,7 @@ def backup(
         tags=tags,
         preserve_structure=True,
         dry_run=dry_run,
+        all_file_types=True,
     )
 
 
@@ -576,15 +647,23 @@ def verify_backup_cmd(
         help="Treat destination as an archive root and verify that each source file exists "
         "anywhere under it by name+size, instead of requiring a path-for-path mirror.",
     ),
+    use_checksum: bool = typer.Option(
+        False,
+        "--checksum",
+        help="Compare SHA-256 checksums of matching files instead of sizes only.",
+    ),
 ):
     """
-    Verify that all files in a source folder exist in a destination folder with matching sizes.
+    Verify that all files in a source folder exist in a destination folder with matching sizes,
+    or matching SHA-256 checksums with --checksum.
 
     This is a general-purpose checker for any two folders (e.g. Desktop/Ingest vs archive).
     Use together with 'backup' or any other copy method to confirm that your backup is complete.
     """
     typer.echo(f"Verifying backup between source '{source}' and destination '{destination}'...")
-    actions.verify_backup(source, destination, archive_wide=archive_wide)
+    actions.verify_backup(
+        source, destination, archive_wide=archive_wide, use_checksum=use_checksum
+    )
 
 
 @app.command("list-backups")
@@ -713,8 +792,8 @@ def set_config(
       v-flow set archive "/Volumes/Archive/Media"
       v-flow set exports "/Volumes/Work/Exports"
       v-flow set working.travel_ssd "/Volumes/Travel/Working Copies"
-      v-flow set layout.footage_raw "Video/RAW"
-      v-flow set layout.project_assets "Project Assets"
+      v-flow set layout.video "1 Video"
+      v-flow set layout.exports "3 Exports"
     """
     app_config = config.load_config()
 
@@ -741,7 +820,8 @@ def set_config(
     else:
         typer.echo(
             f"Unknown key '{key}'. Use archive, exports, working.<name>, "
-            "layout.footage_raw, layout.photo_raw, layout.project_assets, or settings.<name>.",
+            + ", ".join(f"layout.{name}" for name in config.DEFAULT_LAYOUT)
+            + ", or settings.<name>.",
             err=True,
         )
         raise typer.Exit(code=1)
@@ -795,11 +875,10 @@ def make_config(
 
 @assets_app.command("add")
 def assets_add(
-    project: str = typer.Option(
+    story: str = typer.Option(
         ...,
-        "--project",
-        "-p",
-        help="Project identity that owns these derived assets.",
+        "--story",
+        help="Story whose Project Assets these are, named YYYY-MM_Name or YYYY_Misc.",
     ),
     source: str = typer.Option(
         ...,
@@ -872,13 +951,13 @@ def assets_add(
         help="Preview selected files, tiers, destinations, and conflicts without writing.",
     ),
 ):
-    """Add kept or rebuildable Project Assets to a Project's Archive folder and manifest."""
+    """Add kept or rebuildable Project Assets to a Story's Assets folder and manifest."""
     app_config = config.load_config()
     archive_path = config.get_location(app_config, "archive")
     try:
         result = add_project_assets(
             archive_path,
-            project,
+            story,
             Path(source),
             role=role,
             tier=tier,
@@ -902,11 +981,10 @@ def assets_add(
 
 @assets_app.command("list")
 def assets_list(
-    project: str = typer.Option(
+    story: str = typer.Option(
         ...,
-        "--project",
-        "-p",
-        help="Project identity whose Project Assets manifest to list.",
+        "--story",
+        help="Story whose Project Assets these are, named YYYY-MM_Name or YYYY_Misc.",
     ),
     role: Optional[str] = typer.Option(
         None,
@@ -926,13 +1004,13 @@ def assets_list(
         help="Verify SHA-256 checksums of archived Project Assets on disk.",
     ),
 ):
-    """List Project Assets recorded for a Project, with optional Archive checksum verification."""
+    """List Project Assets recorded for a Story, with optional Archive checksum verification."""
     app_config = config.load_config()
     archive_path = config.get_location(app_config, "archive")
     try:
         result = list_project_assets(
             archive_path,
-            project,
+            story,
             role=role,
             tier=tier,
             verify=verify,
@@ -948,11 +1026,10 @@ def assets_list(
 
 @assets_app.command("checkout")
 def assets_checkout(
-    project: str = typer.Option(
+    story: str = typer.Option(
         ...,
-        "--project",
-        "-p",
-        help="Project identity whose archived Project Assets to make available for editing.",
+        "--story",
+        help="Story whose Project Assets these are, named YYYY-MM_Name or YYYY_Misc.",
     ),
     working_location: Optional[str] = typer.Option(
         None,
@@ -971,14 +1048,14 @@ def assets_checkout(
         help="Verify and preview the Checkout without copying files.",
     ),
 ):
-    """Create a verified Working Copy of a Project's archived assets, or report Archive paths."""
+    """Create a verified Working Copy of a Story's archived Project Assets, or report Archive paths."""
     app_config = config.load_config()
     archive_path = config.get_location(app_config, "archive")
     try:
         result = checkout_project_assets(
             app_config,
             archive_path,
-            project,
+            story,
             working_location,
             direct_archive_access,
             dry_run,
@@ -991,11 +1068,10 @@ def assets_checkout(
 
 @assets_app.command("cleanup")
 def assets_cleanup(
-    project: str = typer.Option(
+    story: str = typer.Option(
         ...,
-        "--project",
-        "-p",
-        help="Project identity whose Project Assets Working Copy is eligible for removal.",
+        "--story",
+        help="Story whose Project Assets these are, named YYYY-MM_Name or YYYY_Misc.",
     ),
     working_location: str = typer.Option(
         ...,
@@ -1006,7 +1082,7 @@ def assets_cleanup(
     resolve_project: Optional[str] = typer.Option(
         None,
         "--resolve-project",
-        help="Resolve Project name to validate when it differs from --project.",
+        help="Resolve project to validate when its name differs from the Story.",
     ),
     skip_resolve_validation: bool = typer.Option(
         False,
@@ -1033,7 +1109,7 @@ def assets_cleanup(
         plan = prepare_assets_cleanup(
             app_config,
             archive_path,
-            project,
+            story,
             working_location,
             resolve_project,
             adapter,

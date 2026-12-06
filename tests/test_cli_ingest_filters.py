@@ -60,7 +60,7 @@ def test_ingest_with_files_range_filter(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.output
 
     # The selected files land flat in the Shoot folder.
-    shoot = archive_root / "Video" / "RAW" / "TestShoot"
+    shoot = archive_root / "1 Video" / "TestShoot"
     archived_files = sorted(
         p.name for p in shoot.iterdir() if p.is_file() and not p.name.startswith(".")
     )

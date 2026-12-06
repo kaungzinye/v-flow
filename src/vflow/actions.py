@@ -4,7 +4,7 @@ Thin façade that re-exports every public action from the service modules.
 main.py and tests import ``actions.*``; the real implementations live in:
 
 - ingest_service   – ingest_media, ingest_report, and card_report
-- delivery_service – archive_file and copy_metadata_folder
+- delivery_service – copy_metadata_folder
 - backup_service   – consolidate_files, verify_backup, list_backups,
                      restore_folder, and list_duplicates
 """
@@ -16,7 +16,6 @@ from .ingest_service import (  # noqa: F401
 )
 
 from .delivery_service import (  # noqa: F401
-    archive_file,
     copy_metadata_folder,
 )
 

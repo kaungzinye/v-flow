@@ -52,13 +52,13 @@ def test_backup_includes_braw_and_mov(tmp_path, monkeypatch):
             "--source",
             str(source),
             "--destination",
-            "Video/RAW/BrawTest",
+            "1 Video/BrawTest",
         ],
     )
 
     assert result.exit_code == 0, result.output
 
-    dest = archive_root / "Video" / "RAW" / "BrawTest"
+    dest = archive_root / "1 Video" / "BrawTest"
     files = sorted(p.name for p in dest.rglob("*") if p.is_file())
     # Core formats
     assert "A001_0001.braw" in files

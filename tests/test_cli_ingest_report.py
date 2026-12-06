@@ -32,7 +32,7 @@ def test_ingest_report_classifies_missing_in_laptop_and_archive(tmp_path, monkey
     _write_video(laptop_root / "SomeShoot" / "C1001.MP4", b"in-laptop-and-sd")
 
     # Archive RAW already has C1002
-    _write_video(archive_root / "Video" / "RAW" / "SomeShoot" / "C1002.MP4", b"in-archive-and-sd")
+    _write_video(archive_root / "1 Video" / "SomeShoot" / "C1002.MP4", b"in-archive-and-sd")
 
     # Configure locations
     tmp_config = tmp_path / "config.yml"

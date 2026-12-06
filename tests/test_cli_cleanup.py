@@ -35,7 +35,7 @@ class FakeResolveAdapter:
 def _configure(tmp_path: Path, monkeypatch, unsafe_working=False) -> dict[str, Path]:
     archive = tmp_path / "archive"
     exports = tmp_path / "exports"
-    working = archive / "Video" / "RAW" if unsafe_working else tmp_path / "working"
+    working = archive / "1 Video" if unsafe_working else tmp_path / "working"
     for path in (archive, exports, working):
         path.mkdir(parents=True, exist_ok=True)
     config_path = tmp_path / "config.yml"
@@ -104,13 +104,13 @@ def test_cleanup_refuses_a_target_inside_archive_storage(tmp_path, monkeypatch):
 
     assert result.exit_code == 1
     assert "Archive safety gate failed" in result.output
-    assert (locations["archive"] / "Video" / "RAW" / "Shoot").exists()
+    assert (locations["archive"] / "1 Video" / "Shoot").exists()
 
 
 def test_cleanup_stops_when_an_archive_checksum_fails(tmp_path, monkeypatch):
     locations = _configure(tmp_path, monkeypatch)
     _working_copy(tmp_path)
-    archived = locations["archive"] / "Video" / "RAW" / "Shoot" / "A001.MP4"
+    archived = locations["archive"] / "1 Video" / "Shoot" / "A001.MP4"
     archived.write_bytes(b"different-content")
     adapter = FakeResolveAdapter()
     monkeypatch.setattr(vflow_main, "get_resolve_adapter", lambda: adapter)
