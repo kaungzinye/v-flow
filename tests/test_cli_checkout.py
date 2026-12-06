@@ -78,7 +78,7 @@ def test_ssd_checkout_dry_run_then_creates_verified_working_copy(tmp_path, monke
 
     assert result.exit_code == 0, result.output
     assert "Checkout complete: 3 copied, 0 already verified, 3 total" in result.output
-    working = locations["work_ssd"] / "Shoot"
+    working = locations["work_ssd"] / "1 Video" / "Shoot"
     assert sorted(path.name for path in working.iterdir()) == [
         "A001.MP4",
         "A001_b.MP4",
@@ -165,7 +165,7 @@ def test_interrupted_checkout_retries_and_reuses_verified_files(tmp_path, monkey
 def test_checkout_conflict_stops_without_overwriting_content(tmp_path, monkeypatch):
     locations = _configure(tmp_path, monkeypatch)
     _ingest(tmp_path)
-    conflict = locations["work_ssd"] / "Shoot" / "A001_b.MP4"
+    conflict = locations["work_ssd"] / "1 Video" / "Shoot" / "A001_b.MP4"
     _write(conflict, b"different-content")
 
     result = runner.invoke(
@@ -176,7 +176,7 @@ def test_checkout_conflict_stops_without_overwriting_content(tmp_path, monkeypat
     assert result.exit_code == 1
     assert "Working Copy conflict" in result.output
     assert conflict.read_bytes() == b"different-content"
-    assert not (locations["work_ssd"] / "Shoot" / "A001.MP4").exists()
+    assert not (locations["work_ssd"] / "1 Video" / "Shoot" / "A001.MP4").exists()
 
 
 def test_direct_archive_access_reports_source_and_creates_no_working_copy(tmp_path, monkeypatch):

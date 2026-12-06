@@ -25,11 +25,11 @@ The unit of creative work: a trip, event, or series, such as Iceland, DBS PayNow
 _Avoid_: Project folder, job, album
 
 **Story Export**:
-Anything made for a Story and kept in its export folder. Finished videos and their cutdowns (TikTok, LinkedIn, vertical versions) sit at the top level with their sidecars (`.srt`, `.ttml`, `.wav`, `.mp3`) beside them. Graded single clips sit in `Selects/`, photo exports in `Photos/`, and drafts in `Drafts/`. Test renders live in the local Story's `Tests/` folder and stay out of the Archive. The archived folder carries a hidden SHA-256 manifest recording each file's name, relative path, size, checksum, and archive time.
-_Avoid_: Deliverable, render dump
+Anything made for a Story and kept in its export folder. Story Exports are written into the Story's Working Copy under the exports root of the working location, then archived. Finished videos and their cutdowns (TikTok, LinkedIn, vertical versions) sit at the top level with their sidecars (`.srt`, `.ttml`, `.wav`, `.mp3`) beside them. Graded single clips sit in `Selects/`, photo exports in `Photos/`, and drafts in `Drafts/`. Test renders live in the Working Copy's `Tests/` folder and stay out of the Archive. The archived folder carries a hidden SHA-256 manifest recording each file's name, relative path, size, checksum, and archive time.
+_Avoid_: Deliverable, render dump, Render folder, Editing Exports
 
 **Loose Export**:
-A file at the top level of the local Exports folder, outside any Story folder. Archiving files it into the `YYYY_Misc` Story for the year in its embedded creation time, or its modification time when no creation time is readable.
+A file at the top level of the working location's exports root, outside any Story folder. Archiving files it into the `YYYY_Misc` Story for the year in its embedded creation time, or its modification time when no creation time is readable.
 _Avoid_: Orphan, stray render
 
 **Library**:
@@ -77,11 +77,11 @@ A Project Asset in the `rebuildable` tier that can be regenerated from code or i
 _Avoid_: Temp file, disposable cache
 
 **Archive**:
-Protected retained storage. Archiving copies an asset into the Archive and verifies the copy; it never moves or deletes the original location.
+Protected retained storage. Archiving copies an asset into the Archive and verifies the copy; it never moves or deletes the original location. When a Story Export already in the Archive has changed, archiving asks the user whether the new version replaces the archived one or both are kept.
 _Avoid_: Backup-and-delete, cold storage
 
 **Working Copy**:
-An optional copy of archived media placed on a laptop or work drive for active editing. It is removable after the Archive and Resolve safety gates pass.
+An optional copy of archived media on a working location, either a Shoot's footage for editing or a Story's exports for quick access. It mirrors the Archive's folder layout and is removable after the Archive and Resolve safety gates pass, which is how older Stories and Shoots leave a full working location.
 _Avoid_: Master, archive copy
 
 **Direct Archive Access**:
@@ -89,7 +89,7 @@ Editing Camera Originals in place from the Archive without creating a Working Co
 _Avoid_: Checkout
 
 **Checkout**:
-The creation of a Working Copy from archived media at an explicitly chosen working location.
+The creation or repair of a Working Copy of a Shoot or a Story's exports from the Archive at a working location. Without a named location, it uses the working location that holds the exports root. Checkout restores any file missing from the Working Copy.
 _Avoid_: Restore, move
 
 **Project Backup**:
@@ -97,7 +97,7 @@ A portable snapshot of a Story's Resolve project that preserves timelines, edits
 _Avoid_: Project Library, media archive
 
 **Finish**:
-The state in which a Story has a verified Project Backup and every local Story Export is archived. Finish also reports whether the Project Assets used in the Story's Resolve timelines are archived or recorded. Finish does not remove local files.
+The state in which a Story has a verified Project Backup and every Story Export in its Working Copy is archived. Finish also reports whether the Project Assets used in the Story's Resolve timelines are archived or recorded. Finish does not remove local files.
 _Avoid_: Cleanup, archive
 
 **Relink**:
@@ -105,7 +105,7 @@ Pointing Resolve media-pool items at the new paths of moved files, from a map of
 _Avoid_: Reconnect, conform
 
 **Cleanup**:
-An explicit removal of eligible non-archive copies after archive verification, Resolve validation by default, and user confirmation.
+An explicit removal of eligible Working Copies after archive verification, Resolve validation for Shoot footage, and user confirmation. When a working location runs short of space, Cleanup lists its Working Copies oldest first, and the user and their agent choose which leave.
 _Avoid_: Archive, finish
 
 **Restore**:

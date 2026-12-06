@@ -200,7 +200,7 @@ def test_one_configured_key_leaves_the_other_at_its_default(tmp_path, monkeypatc
     assert (archive / "Media" / "Stills" / "Shoot" / "DSC00001.ARW").is_file()
 
 
-def test_checkout_reads_the_shoot_from_the_configured_root(tmp_path, monkeypatch):
+def test_checkout_mirrors_the_configured_video_root(tmp_path, monkeypatch):
     archive = _configure(tmp_path, monkeypatch, CUSTOM_LAYOUT)
     saved = yaml.safe_load(vflow_config.CONFIG_PATH.read_text())
     saved["settings"] = {"laptop_free_space_reserve_gb": 0}
@@ -214,7 +214,8 @@ def test_checkout_reads_the_shoot_from_the_configured_root(tmp_path, monkeypatch
     )
 
     assert result.exit_code == 0, result.output
-    assert (tmp_path / "laptop" / "Stockholm" / "C0001.MP4").read_bytes() == b"clip-one"
+    working_copy = tmp_path / "laptop" / "Media" / "Footage" / "Stockholm"
+    assert (working_copy / "C0001.MP4").read_bytes() == b"clip-one"
 
 
 def test_list_backups_defaults_under_the_configured_footage_root(tmp_path, monkeypatch):

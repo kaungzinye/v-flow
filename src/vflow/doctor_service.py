@@ -178,6 +178,44 @@ def _layout_checks(app_config: dict) -> list[dict]:
     return checks
 
 
+def _story_exports_check(app_config: dict) -> list[dict]:
+    """Whether Story exports land in a working location's exports root, as Working Copies."""
+    exports = config.resolve_location(app_config, "exports")
+    working = app_config.get("locations", {}).get("working", {})
+    configured = app_config.get("layout") or {}
+    if not exports or not isinstance(working, dict) or not isinstance(configured, dict):
+        return []
+    try:
+        parts = safe_subpath(
+            configured.get("exports", config.DEFAULT_LAYOUT["exports"]), "layout.exports"
+        )
+    except ValueError:
+        return []
+    holding = config.working_location_holding_exports(app_config, parts)
+    if holding is not None:
+        return [
+            _check(
+                INFO,
+                f"Story exports: Exports is the exports root of working location '{holding}', "
+                "so each Story's exports form a Working Copy there.",
+            )
+        ]
+    roots = ", ".join(
+        str(config.working_exports_root(Path(path).expanduser(), parts))
+        for path in working.values()
+        if isinstance(path, str)
+    )
+    return [
+        _check(
+            INFO,
+            "Story exports: Exports sits outside every working location's exports root "
+            f"({roots}). To export Stories straight into Working Copies, run "
+            "'v-flow set exports <working location>/"
+            f"{'/'.join(parts)}'.",
+        )
+    ]
+
+
 def _resolve_check(adapter_source=None) -> dict:
     try:
         (adapter_source or get_resolve_adapter)()
@@ -221,6 +259,7 @@ def diagnose(adapter_source=None) -> dict:
         if not problems:
             checks.append(_check(OK, f"Config file: {config.CONFIG_PATH}"))
             checks.extend(_location_checks(app_config))
+            checks.extend(_story_exports_check(app_config))
             checks.extend(_layout_checks(app_config))
 
     checks.append(_resolve_check(adapter_source))

@@ -55,3 +55,16 @@ def test_verify_backup_offers_checksums() -> None:
     result = runner.invoke(app, ["verify-backup", "--help"])
 
     assert "--checksum" in result.output
+
+
+def test_story_working_copy_options_are_in_help() -> None:
+    checkout_help = runner.invoke(app, ["checkout", "--help"])
+    cleanup_help = runner.invoke(app, ["cleanup", "--help"])
+    archive_help = runner.invoke(app, ["archive", "--help"])
+
+    for result in (checkout_help, cleanup_help, archive_help):
+        assert result.exit_code == 0, result.output
+    assert "--story" in checkout_help.output
+    for option in ("--story", "--list", "--yes", "--confirm"):
+        assert option in cleanup_help.output
+    assert "--on-change" in archive_help.output

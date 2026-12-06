@@ -223,3 +223,33 @@ def test_doctor_writes_nothing(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.output
     assert sorted(path.name for path in tmp_path.rglob("*")) == before
     assert locations["config"].read_text() == yaml.safe_dump(locations["settings"])
+
+
+def test_exports_at_a_working_locations_exports_root_is_reported(tmp_path, monkeypatch):
+    locations = _configure(tmp_path, monkeypatch)
+    settings = locations["settings"]
+    exports = tmp_path / "working" / "3 Exports"
+    exports.mkdir()
+    settings["locations"]["exports"] = str(exports)
+    locations["config"].write_text(yaml.safe_dump(settings))
+
+    result = runner.invoke(app, ["doctor"])
+
+    assert result.exit_code == 0, result.output
+    assert (
+        "[info] Story exports: Exports is the exports root of working location 'laptop'"
+        in result.output
+    )
+
+
+def test_exports_outside_every_working_location_is_informational(tmp_path, monkeypatch):
+    _configure(tmp_path, monkeypatch)
+
+    result = runner.invoke(app, ["doctor"])
+
+    assert result.exit_code == 0, result.output
+    assert (
+        "[info] Story exports: Exports sits outside every working location's exports root"
+        in result.output
+    )
+    assert f"{tmp_path / 'working' / '3 Exports'}" in result.output

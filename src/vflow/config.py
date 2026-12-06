@@ -155,3 +155,39 @@ def location_status(path_str: str) -> str:
     """Describe whether a configured storage path is currently available."""
     path = Path(path_str)
     return "available" if path.exists() and path.is_dir() else "unavailable"
+
+
+def working_exports_root(working_root: Path, exports_parts: tuple[str, ...]) -> Path:
+    """Where a working location holds Story export Working Copies, mirroring the Archive."""
+    return working_root.joinpath(*exports_parts)
+
+
+def working_location_holding_exports(
+    app_config: dict, exports_parts: tuple[str, ...]
+) -> Optional[str]:
+    """The named working location whose exports root is the configured exports folder."""
+    exports = resolve_location(app_config, "exports")
+    working = app_config.get("locations", {}).get("working", {})
+    if not exports or not isinstance(working, dict):
+        return None
+    target = Path(exports).expanduser().resolve(strict=False)
+    for name, path in working.items():
+        if not isinstance(path, str):
+            continue
+        root = working_exports_root(Path(path).expanduser(), exports_parts)
+        if root.resolve(strict=False) == target:
+            return name
+    return None
+
+
+def choose_working_location(app_config: dict, name: Optional[str]) -> str:
+    """The working location a command names, else the one holding the exports folder."""
+    if name:
+        return name
+    holding = working_location_holding_exports(app_config, get_layout(app_config)["exports"])
+    if holding is None:
+        raise ValueError(
+            "The configured exports folder is not the exports root of any working location. "
+            "Pass --working-location <name>."
+        )
+    return holding

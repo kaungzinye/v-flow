@@ -1,6 +1,6 @@
-# Put footage on an editing drive or free that space
+# Put media on an editing drive or free that space
 
-A **Working Copy** is a temporary, verified copy of archived footage on a laptop or SSD. **Checkout** creates it; **Cleanup** removes it.
+A **Working Copy** is a verified copy of archived media on a working location, a laptop or SSD. It mirrors the Archive layout: a Shoot's footage sits at `<working location>/1 Video/<Shoot>/` and a Story's exports at `<working location>/3 Exports/<Story>/`. **Checkout** creates or repairs one; **Cleanup** removes one.
 
 ## Put footage on a laptop or SSD
 
@@ -30,6 +30,45 @@ A **Working Copy** is a temporary, verified copy of archived footage on a laptop
 
 3. Report the active editing path and the protected Archive path separately.
 
+## Bring back a Story's exports
+
+A Story's exports Working Copy is where Resolve renders land and where `v-flow archive --story` reads from. Checkout recreates it from the Archive, or repairs it by restoring every missing file, verified by SHA-256 with modification times kept. A file that differs from the archived version stays as it is and is listed, because it is a newer export waiting for `v-flow archive --story <story> --on-change replace|keep-both`.
+
+```bash
+v-flow checkout --story <story> --dry-run
+v-flow checkout --story <story>
+```
+
+Without `--working-location`, the Story lands on the working location whose exports root is the configured `exports` folder. Name another working location with `--working-location <name>`.
+
+Complete when the CLI reports every archived file copied or already verified.
+
+## See what fills a working location
+
+```bash
+v-flow cleanup --list [--working-location <name>]
+```
+
+The list shows every Shoot and Story exports Working Copy on the working location, oldest first by its newest file, with sizes, file counts, and archive status by path and size. It removes nothing. Help the user choose what leaves, then clean each one up below.
+
+## Remove a Story's exports
+
+1. Resolve the Story. Preview:
+
+   ```bash
+   v-flow cleanup --story <story> --dry-run
+   ```
+
+   Cleanup checks every file in the Working Copy against the archived Story, by SHA-256 against the Story manifest and a fresh hash of the archived copy. Any file that is unarchived, changed, or in `Tests/` stops it and is listed. Archive those first, or let the user move them out.
+
+2. Obtain the user's approval in words, then run with `--confirm` (or `--yes`):
+
+   ```bash
+   v-flow cleanup --story <story> --confirm
+   ```
+
+   Complete when deleted and failed counts account for every planned file. The archived Story is unchanged, and `v-flow checkout --story <story>` brings it back.
+
 ## Remove temporary editing footage
 
 1. Confirm that the target is a Checkout-created Working Copy, not the Archive. Resolve its Shoot, named Working Location, and Resolve Project.
@@ -57,5 +96,7 @@ Use `--skip-resolve-validation` only when the user explicitly accepts that one r
 ## Safety gates
 
 - Keep Archive contents in place.
-- Stop Checkout on a content conflict or insufficient drive capacity.
-- Stop Cleanup on an Archive target, checksum failure, unresolved Resolve media, unavailable Resolve, or a deletion the user has not approved with `--confirm`.
+- Stop a Shoot Checkout on a content conflict, and any Checkout on insufficient drive capacity or an archived file that fails its checksum.
+- Keep a changed Story export in place during Checkout.
+- Stop Cleanup on an Archive target, checksum failure, unresolved Resolve media, unavailable Resolve, a Story file not verified in the Archive, or a deletion the user has not approved with `--confirm`.
+- `cleanup --list` never removes anything.

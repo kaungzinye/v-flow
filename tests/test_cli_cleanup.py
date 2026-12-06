@@ -120,7 +120,7 @@ def test_cleanup_stops_when_an_archive_checksum_fails(tmp_path, monkeypatch):
     assert result.exit_code == 1
     assert "Archive checksum gate failed" in result.output
     assert adapter.calls == []
-    assert (locations["working"] / "Shoot").exists()
+    assert (locations["working"] / "1 Video" / "Shoot").exists()
 
 
 def test_cleanup_stops_for_unresolved_offline_media(tmp_path, monkeypatch):
@@ -134,7 +134,7 @@ def test_cleanup_stops_for_unresolved_offline_media(tmp_path, monkeypatch):
     assert result.exit_code == 1
     assert "Resolve validation gate failed" in result.output
     assert "remain offline" in result.output
-    assert (locations["working"] / "Shoot").exists()
+    assert (locations["working"] / "1 Video" / "Shoot").exists()
 
 
 def test_cleanup_relinks_then_deletes_after_confirmation(tmp_path, monkeypatch):
@@ -148,7 +148,7 @@ def test_cleanup_relinks_then_deletes_after_confirmation(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.output
     assert "Resolve media relinked: 2" in result.output
     assert "Working Copy files deleted: 2" in result.output
-    assert not (locations["working"] / "Shoot").exists()
+    assert not (locations["working"] / "1 Video" / "Shoot").exists()
     assert adapter.calls[0][0] == "Project"
     assert adapter.calls[0][2] is True
 
@@ -165,7 +165,7 @@ def test_cleanup_stops_when_resolve_is_unavailable(tmp_path, monkeypatch):
 
     assert result.exit_code == 1
     assert "Resolve access failed" in result.output
-    assert (locations["working"] / "Shoot").exists()
+    assert (locations["working"] / "1 Video" / "Shoot").exists()
 
 
 def test_skip_resolve_bypasses_only_that_gate(tmp_path, monkeypatch):
@@ -185,7 +185,7 @@ def test_skip_resolve_bypasses_only_that_gate(tmp_path, monkeypatch):
     assert "Resolve validation: explicitly skipped" in result.output
     assert "Archive checksum verified: 2 files" in result.output
     assert "Working Copy files deleted: 2" in result.output
-    assert not (locations["working"] / "Shoot").exists()
+    assert not (locations["working"] / "1 Video" / "Shoot").exists()
 
 
 def test_cleanup_declined_confirmation_retains_every_file(tmp_path, monkeypatch):
@@ -199,8 +199,8 @@ def test_cleanup_declined_confirmation_retains_every_file(tmp_path, monkeypatch)
 
     assert result.exit_code == 1
     assert "Confirmation gate declined" in result.output
-    assert (locations["working"] / "Shoot").exists()
-    assert len(list((locations["working"] / "Shoot").rglob("*.*"))) == 2
+    assert (locations["working"] / "1 Video" / "Shoot").exists()
+    assert len(list((locations["working"] / "1 Video" / "Shoot").rglob("*.*"))) == 2
 
 
 def test_cleanup_dry_run_plans_relink_without_mutating(tmp_path, monkeypatch):
@@ -215,7 +215,7 @@ def test_cleanup_dry_run_plans_relink_without_mutating(tmp_path, monkeypatch):
     assert "Resolve media that would be relinked: 2" in result.output
     assert "Dry run: 2 files would be deleted" in result.output
     assert adapter.calls[0][2] is False
-    assert (locations["working"] / "Shoot").exists()
+    assert (locations["working"] / "1 Video" / "Shoot").exists()
 
 
 def test_cleanup_reports_partial_deletion_failure(tmp_path, monkeypatch):
@@ -239,5 +239,5 @@ def test_cleanup_reports_partial_deletion_failure(tmp_path, monkeypatch):
     assert result.exit_code == 1
     assert "Working Copy files deleted: 1" in result.output
     assert "Deletion failures: 1" in result.output
-    remaining = [path for path in (locations["working"] / "Shoot").rglob("*") if path.is_file()]
+    remaining = [path for path in (locations["working"] / "1 Video" / "Shoot").rglob("*") if path.is_file()]
     assert len(remaining) == 1
