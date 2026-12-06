@@ -3,8 +3,8 @@
 Explain the storage choices before asking for paths:
 
 - **Archive** — the protected, long-term location for original media and retained outputs; usually an HDD.
-- **Exports** — the local folder where renders land, one `YYYY-MM_Name` Story folder per trip, event, or series, before v-flow copies them into long-term storage.
-- **Working location** — a named laptop or fast drive that may hold temporary footage for editing.
+- **Working location** — a named laptop or fast drive that holds Working Copies, laid out like the Archive: footage under `1 Video/`, Story exports under `3 Exports/`.
+- **Exports** — the working location's exports root, such as `/Volumes/T7/3 Exports`, where Resolve renders land in one `YYYY-MM_Name` Story folder per trip, event, or series before v-flow copies them into long-term storage.
 
 ## Configure
 
@@ -12,7 +12,7 @@ Explain the storage choices before asking for paths:
 
    It reads configuration, every storage role, the Archive layout roots, the Resolve connection, and the installed version, changes nothing, and prints one line per check. A line marked `[fail]` names the exact next action; `[info]` lines describe what a later command will need. Relay the failing lines to the user in their own words.
 
-   Complete when every `[fail]` line is either fixed or understood, or the output says the config file is absent.
+   Complete when every `[fail]` line is either fixed or understood, or the output says the config file is absent. The `Story exports` line says whether `exports` is a working location's exports root. When it is not, suggest pointing it there so exports land in Story Working Copies.
 
 2. Run `v-flow locations` to inspect what is already configured.
 
@@ -27,7 +27,9 @@ Explain the storage choices before asking for paths:
    v-flow set settings.laptop_free_space_reserve_gb <number>
    ```
 
-   Complete when the long-term Archive, Exports folder, at least one editing location, and laptop free-space reserve are explicit.
+   Set `working.<name>` before `exports`, and set `exports` to that working location's exports root, `<working location>/3 Exports` under the default layout.
+
+   Complete when the long-term Archive, at least one working location, the Exports folder, and laptop free-space reserve are explicit.
 
    Five optional keys name where each root sits inside the Archive. Set them only when the user wants a layout other than the default, and keep each value a relative subpath of the Archive:
 

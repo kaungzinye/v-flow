@@ -9,6 +9,7 @@ import typer
 from . import config
 from .checkout_service import _checksum, _load_checkout_entries
 from .resolve_adapter import ResolveAdapter
+from .shoot_manifest import shoot_directory
 
 
 def _is_within(path: Path, directory: Path) -> bool:
@@ -25,8 +26,9 @@ def _cleanup_plan(
     shoot: str,
     working_location: str,
 ) -> dict:
+    layout = config.get_layout(app_config)
     working_root = config.get_location(app_config, working_location)
-    target = working_root / shoot
+    target = shoot_directory(working_root, shoot, layout=layout)
     if _is_within(target, archive):
         raise ValueError(
             f"Archive safety gate failed: Cleanup refuses targets inside Archive storage: {target}"
@@ -34,7 +36,7 @@ def _cleanup_plan(
     if not target.exists() or not target.is_dir():
         raise ValueError(f"Working Copy is unavailable: {target}")
 
-    _, entries = _load_checkout_entries(archive, shoot, config.get_layout(app_config))
+    _, entries = _load_checkout_entries(archive, shoot, layout)
     files = []
     for entry in entries:
         archived = entry["source"]
@@ -51,6 +53,7 @@ def _cleanup_plan(
 
     return {
         "shoot": shoot,
+        "heading": f"Shoot: {shoot}",
         "working_location": working_location,
         "archive_root": archive,
         "target": target,
@@ -159,7 +162,7 @@ def delete_working_copy(plan: dict) -> dict:
 
 
 def report_cleanup(plan: dict) -> None:
-    typer.echo(f"Shoot: {plan['shoot']}")
+    typer.echo(plan["heading"])
     typer.echo(f"Working Copy: {plan['target']}")
     typer.echo(f"Archive checksum verified: {len(plan['files'])} files")
     if plan["skip_resolve_validation"]:

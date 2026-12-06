@@ -279,7 +279,7 @@ def test_cleanup_without_confirmation_names_the_flag_and_deletes_nothing(
     assert result.exit_code == 1
     assert "Cleanup deletes 1 verified file(s) from the Working Copy" in result.output
     assert "Pass --confirm." in result.output
-    assert (locations["working"] / "Shoot" / "A001.MP4").is_file()
+    assert (locations["working"] / "1 Video" / "Shoot" / "A001.MP4").is_file()
 
 
 def test_cleanup_confirm_flag_answers_the_deletion_gate(tmp_path, monkeypatch):
@@ -290,7 +290,7 @@ def test_cleanup_confirm_flag_answers_the_deletion_gate(tmp_path, monkeypatch):
 
     assert result.exit_code == 0, result.output
     assert "Working Copy files deleted: 1" in result.output
-    assert not (locations["working"] / "Shoot").exists()
+    assert not (locations["working"] / "1 Video" / "Shoot").exists()
 
 
 def test_make_config_without_overwrite_leaves_the_existing_file(tmp_path, monkeypatch):

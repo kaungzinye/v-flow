@@ -58,12 +58,27 @@ The archive drive is laid out by kind, and everything made is filed by Story, a 
 5 Personal/              your own files, which v-flow leaves alone
 ```
 
-Archive a Story's exports, or the loose one-offs into a yearly `YYYY_Misc` Story. Every copy is checksum-verified and the local files stay put:
+Your working drive mirrors that layout. Export from Resolve straight into the Story's Working Copy, `<working drive>/3 Exports/<Story>/`, and point `exports` at that folder. Then archive the Story's exports, or the loose one-offs into a yearly `YYYY_Misc` Story. Every copy is checksum-verified and the working files stay put:
 
 ```bash
 v-flow archive --story "2026-06_Iceland" --dry-run
 v-flow archive --story "2026-06_Iceland"
 v-flow archive --loose
+```
+
+Re-exported a file that's already archived? Archive stops and asks which version to keep. `--on-change replace` overwrites the archived one. `--on-change keep-both` moves it to the Story's archived `Drafts/` as `<name> (YYYY-MM-DD).<ext>`:
+
+```bash
+v-flow archive --story "2026-06_Iceland" --on-change keep-both
+```
+
+When the working drive fills up, list its Working Copies oldest first, then remove the ones you're done with. A Story's exports only leave once every file verifies in the Archive, and checkout brings them back whenever you want them:
+
+```bash
+v-flow cleanup --list
+v-flow cleanup  --story "2025-03_Tokyo" --dry-run
+v-flow cleanup  --story "2025-03_Tokyo" --confirm
+v-flow checkout --story "2025-03_Tokyo"
 ```
 
 Archive derived Project Assets under a role subfolder, record rebuildable renders with a recipe, or prune superseded local files no Resolve timeline uses:

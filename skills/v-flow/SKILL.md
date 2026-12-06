@@ -10,7 +10,7 @@ v-flow keeps protected long-term storage separate from temporary editing copies.
 These terms control choices across branches:
 
 - **Archive** — protected long-term media storage, usually an HDD. v-flow copies and verifies files here.
-- **Working Copy** — a temporary copy of archived footage or Project Assets on a laptop or SSD for editing.
+- **Working Copy** — a copy of archived media on a working location (a laptop or SSD), laid out like the Archive: a Shoot's footage under `1 Video/`, a Story's exports under `3 Exports/`, or Project Assets under `4 Projects/`. Resolve exports land straight in the Story's Working Copy.
 - **Shoot** — footage captured in a certain date range and stored as one named flat folder.
 - **Collection** — the photos from one Shoot's card, stored as one named flat folder. One ingest names the Collection after the Shoot unless the user names it separately.
 - **Story** — the unit of creative work: a trip, event, or series. Its folder is named `YYYY-MM_Name` for the month it starts, and one-off videos belong to the yearly `YYYY_Misc` Story. A Story has an export folder under `3 Exports/` and a folder under `4 Projects/` holding `Resolve/` backups and `Assets/`. One Story maps to one DaVinci Resolve project.
@@ -24,7 +24,7 @@ Route by the outcome the user wants:
 
 - Set up drives or change where media lives, or check why v-flow isn't working: [references/setup.md](references/setup.md)
 - Copy footage or photos from a camera card or received folder: [references/ingest.md](references/ingest.md)
-- Put footage on an editing drive, edit from the Archive, or remove a temporary editing copy: [references/working-copies.md](references/working-copies.md)
+- Put footage or a Story's exports on an editing drive, edit from the Archive, see what fills a working drive, or remove a Working Copy: [references/working-copies.md](references/working-copies.md)
 - Archive, list, check out, clean up, or prune derived Project Assets (renders, cleaned audio, censored cuts, conforms): [references/project-assets.md](references/project-assets.md)
 - Archive a Story's exports or loose one-off videos, save the Resolve project backup, or relink Resolve after media moved: [references/delivery.md](references/delivery.md)
 - Back up an ordinary folder or copy files out of long-term storage: [references/backup-restore.md](references/backup-restore.md)

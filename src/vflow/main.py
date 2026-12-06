@@ -28,7 +28,9 @@ from .resolve_adapter import ResolveUnavailableError, get_resolve_adapter
 from .restore_service import report_restore, restore_archive_asset
 from .shoot_manifest import safe_subpath
 from .stories import safe_story
-from .story_archive import archive_loose, archive_story, report_story_archive
+from .story_archive import OnChange, archive_loose, archive_story, report_story_archive
+from .story_working_copy import checkout_story, delete_story_working_copy, prepare_story_cleanup
+from .working_copy_list import list_working_copies, report_working_copies
 
 app = typer.Typer()
 assets_app = typer.Typer(
@@ -153,12 +155,19 @@ def index(
 
 @app.command()
 def checkout(
-    shoot: str = typer.Option(..., "--shoot", "-n", help="Shoot identity to make available for editing."),
+    shoot: Optional[str] = typer.Option(None, "--shoot", "-n", help="Shoot identity to make available for editing."),
+    story: Optional[str] = typer.Option(
+        None,
+        "--story",
+        help="Story whose archived exports to check out or repair under the working "
+        "location's exports root, named YYYY-MM_Name or YYYY_Misc.",
+    ),
     working_location: Optional[str] = typer.Option(
         None,
         "--working-location",
         "-l",
-        help="Explicit named Working Location for the Working Copy.",
+        help="Named working location for the Working Copy. A --story Checkout defaults to "
+        "the working location whose exports root is the configured exports folder.",
     ),
     direct_archive_access: bool = typer.Option(
         False,
@@ -171,19 +180,34 @@ def checkout(
         help="Verify and preview the Checkout without copying files.",
     ),
 ):
-    """Create a Working Copy, or report paths for Direct Archive Access."""
+    """Create or repair a Working Copy, or report paths for Direct Archive Access.
+
+    A Working Copy mirrors the Archive layout on the working location: a Shoot lands
+    under its video root and a Story's exports under its exports root. Checkout copies
+    every file missing from the Working Copy, verified by SHA-256 with modification
+    times preserved, and leaves files that already differ from the Archive in place.
+    """
+    if bool(shoot) == bool(story):
+        typer.echo("Pass exactly one of --shoot <Shoot> or --story <Story>.", err=True)
+        raise typer.Exit(code=1)
+    if story and direct_archive_access:
+        typer.echo("--direct-archive-access applies to a --shoot Checkout.", err=True)
+        raise typer.Exit(code=1)
     app_config = config.load_config()
     archive_path = config.get_location(app_config, "archive")
     try:
-        result = checkout_shoot(
-            app_config,
-            archive_path,
-            shoot,
-            working_location,
-            direct_archive_access,
-            dry_run,
-        )
-    except ValueError as error:
+        if story:
+            result = checkout_story(app_config, archive_path, story, working_location, dry_run)
+        else:
+            result = checkout_shoot(
+                app_config,
+                archive_path,
+                shoot,
+                working_location,
+                direct_archive_access,
+                dry_run,
+            )
+    except (OSError, ValueError) as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(code=1)
     report_checkout(result)
@@ -341,7 +365,7 @@ def archive(
     story: Optional[str] = typer.Option(
         None,
         "--story",
-        help="Local Story folder under Exports to archive, named YYYY-MM_Name or YYYY_Misc.",
+        help="Story Working Copy under the exports folder to archive, named YYYY-MM_Name or YYYY_Misc.",
     ),
     files: list[str] = typer.Option(
         None,
@@ -357,14 +381,22 @@ def archive(
     dry_run: bool = typer.Option(
         False,
         "--dry-run",
-        help="List what would copy, what is already archived, and conflicts, without copying.",
+        help="List what would copy, what is already archived, and what changed, without copying.",
+    ),
+    on_change: Optional[OnChange] = typer.Option(
+        None,
+        "--on-change",
+        help="Answer for an export whose content differs from the archived version: "
+        "'replace' overwrites the archived version, 'keep-both' keeps it in the archived "
+        "Story's Drafts/ as '<stem> (YYYY-MM-DD)<ext>', dated by its archive time.",
     ),
 ):
     """Copy and verify a Story's exports into the Archive without deleting any local files.
 
-    Every file in the local Story folder copies to the Archive's exports root with its
+    Every file in the Story's Working Copy copies to the Archive's exports root with its
     subfolders (Selects/, Photos/, Drafts/), verified by SHA-256 and recorded in the
-    Story's hidden manifest. Hidden files and the Story's Tests/ folder stay local.
+    Story's hidden manifest. Hidden files and the Story's Tests/ folder stay local. When
+    an archived file has changed, archive stops, changes nothing, and asks for --on-change.
     """
     if bool(story) == loose:
         typer.echo("Pass exactly one of --story <Story> or --loose.", err=True)
@@ -378,7 +410,13 @@ def archive(
     layout = config.get_layout(app_config)
     try:
         if loose:
-            result = archive_loose(exports, archive_path, dry_run=dry_run, layout=layout)
+            result = archive_loose(
+                exports,
+                archive_path,
+                dry_run=dry_run,
+                layout=layout,
+                on_change=on_change.value if on_change else None,
+            )
         else:
             result = archive_story(
                 exports,
@@ -387,6 +425,7 @@ def archive(
                 files=list(files or []) or None,
                 dry_run=dry_run,
                 layout=layout,
+                on_change=on_change.value if on_change else None,
             )
     except (OSError, ValueError) as error:
         typer.echo(str(error), err=True)
@@ -488,33 +527,47 @@ def relink(
 
 @app.command()
 def cleanup(
-    shoot: str = typer.Option(
-        ...,
+    shoot: Optional[str] = typer.Option(
+        None,
         "--shoot",
         "-n",
         help="Shoot identity whose Working Copy is eligible for removal.",
     ),
-    working_location: str = typer.Option(
-        ...,
+    story: Optional[str] = typer.Option(
+        None,
+        "--story",
+        help="Story whose exports Working Copy to remove once every file verifies in the Archive.",
+    ),
+    list_copies: bool = typer.Option(
+        False,
+        "--list",
+        help="List the working location's Working Copies oldest first, with sizes and "
+        "archive status. Removes nothing.",
+    ),
+    working_location: Optional[str] = typer.Option(
+        None,
         "--working-location",
         "-l",
-        help="Named Working Location containing the Working Copy.",
+        help="Named working location holding the Working Copy. Required for --shoot. "
+        "--story and --list default to the working location whose exports root is the "
+        "configured exports folder.",
     ),
     project: Optional[str] = typer.Option(
         None,
         "--project",
         "-p",
-        help="Resolve Project whose media links must remain valid.",
+        help="Resolve Project whose media links must remain valid (--shoot).",
     ),
     skip_resolve_validation: bool = typer.Option(
         False,
         "--skip-resolve-validation",
         "--skip-resolve",
-        help="Explicitly bypass only the Resolve validation gate.",
+        help="Explicitly bypass only the Resolve validation gate (--shoot).",
     ),
     confirm: bool = typer.Option(
         False,
         "--confirm",
+        "--yes",
         help="Answer the deletion confirmation gate, which every other gate still precedes.",
     ),
     dry_run: bool = typer.Option(
@@ -523,25 +576,51 @@ def cleanup(
         help="Run every non-mutating gate and preview deletion.",
     ),
 ):
-    """Remove a Working Copy only after every Cleanup safety gate passes."""
-    app_config = config.load_config()
-    archive_path = config.get_location(app_config, "archive")
-    try:
-        if not skip_resolve_validation and not project:
-            raise ValueError(
-                "Resolve validation gate failed: --project is required unless --skip-resolve-validation is supplied"
-            )
-        adapter = None if skip_resolve_validation else get_resolve_adapter
-        plan = prepare_cleanup(
-            app_config,
-            archive_path,
-            shoot,
-            working_location,
-            project,
-            adapter,
-            skip_resolve_validation=skip_resolve_validation,
-            dry_run=dry_run,
+    """Remove a Working Copy only after every Cleanup safety gate passes, or list them.
+
+    --shoot verifies the Shoot against the Archive and validates Resolve media. --story
+    verifies every file of the Story's exports Working Copy against the Archive by
+    SHA-256. Both ask before deleting. --list shows what a full working location holds,
+    oldest first, so you can choose what leaves.
+    """
+    if sum(bool(mode) for mode in (shoot, story, list_copies)) != 1:
+        typer.echo("Pass exactly one of --shoot <Shoot>, --story <Story>, or --list.", err=True)
+        raise typer.Exit(code=1)
+    if (story or list_copies) and (project or skip_resolve_validation):
+        typer.echo(
+            "--project and --skip-resolve-validation apply to a --shoot Cleanup.", err=True
         )
+        raise typer.Exit(code=1)
+    app_config = config.load_config()
+    try:
+        if list_copies:
+            report_working_copies(list_working_copies(app_config, working_location))
+            return
+        archive_path = config.get_location(app_config, "archive")
+        if story:
+            plan = prepare_story_cleanup(
+                app_config, archive_path, story, working_location, dry_run=dry_run
+            )
+            delete = delete_story_working_copy
+        else:
+            if not working_location:
+                raise ValueError("A --shoot Cleanup needs --working-location <name>.")
+            if not skip_resolve_validation and not project:
+                raise ValueError(
+                    "Resolve validation gate failed: --project is required unless --skip-resolve-validation is supplied"
+                )
+            adapter = None if skip_resolve_validation else get_resolve_adapter
+            plan = prepare_cleanup(
+                app_config,
+                archive_path,
+                shoot,
+                working_location,
+                project,
+                adapter,
+                skip_resolve_validation=skip_resolve_validation,
+                dry_run=dry_run,
+            )
+            delete = delete_working_copy
         report_cleanup(plan)
         if dry_run:
             return
@@ -553,7 +632,7 @@ def cleanup(
         ):
             typer.echo("Confirmation gate declined; no files were deleted.", err=True)
             raise typer.Exit(code=1)
-        result = delete_working_copy(plan)
+        result = delete(plan)
         report_cleanup(result)
         if result["failures"]:
             raise typer.Exit(code=1)

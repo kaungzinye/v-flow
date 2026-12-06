@@ -157,61 +157,27 @@ def _laptop_reserve_bytes(app_config: dict) -> int:
     return int(value * 1024**3)
 
 
-def checkout_shoot(
-    app_config: dict,
-    archive: Path,
-    shoot_id: str,
-    working_location: Optional[str],
-    direct_archive_access: bool,
-    dry_run: bool,
-) -> dict:
-    """Plan or create a checksum-verified Working Copy for one Shoot."""
-    if direct_archive_access == bool(working_location):
+def apply_capacity_gate(
+    app_config: dict, working_location: str, working_root: Path, plan: dict
+) -> None:
+    """Refuse a laptop Checkout that would cut into the configured free-space reserve."""
+    if working_location != "laptop":
+        return
+    reserve_bytes = _laptop_reserve_bytes(app_config)
+    free_bytes = shutil.disk_usage(working_root).free
+    plan.update({"free_bytes": free_bytes, "reserve_bytes": reserve_bytes})
+    if free_bytes - plan["required_bytes"] < reserve_bytes:
         raise ValueError(
-            "Choose exactly one mode: --working-location <name> or --direct-archive-access"
+            "Laptop capacity preview:\n"
+            f"  Additional space required: {_format_bytes(plan['required_bytes'])}\n"
+            f"  Free space: {_format_bytes(free_bytes)}\n"
+            f"  Free-space reserve: {_format_bytes(reserve_bytes)}\n"
+            "Laptop capacity gate failed: the Checkout would violate the configured reserve"
         )
 
-    shoot_path, entries = _load_checkout_entries(
-        archive, shoot_id, config.get_layout(app_config)
-    )
-    if direct_archive_access:
-        return {
-            "mode": "direct",
-            "shoot_directory": shoot_path,
-            "files": len(entries),
-            "total_bytes": sum(entry["byte_size"] for entry in entries),
-        }
 
-    assert working_location is not None
-    working_root = config.get_location(app_config, working_location)
-    destination = working_root / shoot_id
-    plan = _plan_working_copy(entries, destination)
-    plan.update(
-        {
-            "mode": "checkout",
-            "working_location": working_location,
-            "destination": destination,
-            "files": len(entries),
-            "dry_run": dry_run,
-        }
-    )
-
-    if working_location == "laptop":
-        reserve_bytes = _laptop_reserve_bytes(app_config)
-        free_bytes = shutil.disk_usage(working_root).free
-        plan.update({"free_bytes": free_bytes, "reserve_bytes": reserve_bytes})
-        if free_bytes - plan["required_bytes"] < reserve_bytes:
-            raise ValueError(
-                "Laptop capacity preview:\n"
-                f"  Additional space required: {_format_bytes(plan['required_bytes'])}\n"
-                f"  Free space: {_format_bytes(free_bytes)}\n"
-                f"  Free-space reserve: {_format_bytes(reserve_bytes)}\n"
-                "Laptop capacity gate failed: the Checkout would violate the configured reserve"
-            )
-
-    if dry_run:
-        return plan
-
+def copy_working_copy(plan: dict) -> dict:
+    """Copy and verify every planned file, reusing files already verified in place."""
     copied = 0
     reused_during_copy = 0
     reporter = Progress(
@@ -237,6 +203,52 @@ def checkout_shoot(
     return plan
 
 
+def checkout_shoot(
+    app_config: dict,
+    archive: Path,
+    shoot_id: str,
+    working_location: Optional[str],
+    direct_archive_access: bool,
+    dry_run: bool,
+) -> dict:
+    """Plan or create a checksum-verified Working Copy for one Shoot."""
+    if direct_archive_access == bool(working_location):
+        raise ValueError(
+            "Choose exactly one mode: --working-location <name> or --direct-archive-access"
+        )
+
+    layout = config.get_layout(app_config)
+    shoot_path, entries = _load_checkout_entries(archive, shoot_id, layout)
+    if direct_archive_access:
+        return {
+            "mode": "direct",
+            "shoot_directory": shoot_path,
+            "files": len(entries),
+            "total_bytes": sum(entry["byte_size"] for entry in entries),
+        }
+
+    assert working_location is not None
+    working_root = config.get_location(app_config, working_location)
+    destination = shoot_directory(working_root, shoot_id, layout=layout)
+    plan = _plan_working_copy(entries, destination)
+    plan.update(
+        {
+            "mode": "checkout",
+            "working_location": working_location,
+            "destination": destination,
+            "files": len(entries),
+            "dry_run": dry_run,
+        }
+    )
+
+    apply_capacity_gate(app_config, working_location, working_root, plan)
+
+    if dry_run:
+        return plan
+
+    return copy_working_copy(plan)
+
+
 def report_checkout(result: dict) -> None:
     """Print a stable, user-facing Checkout or Direct Archive Access summary."""
     if result["mode"] == "direct":
@@ -248,7 +260,7 @@ def report_checkout(result: dict) -> None:
 
     typer.echo(f"Working location: {result['working_location']}")
     typer.echo(f"Working Copy: {result['destination']}")
-    typer.echo(f"Shoot size: {_format_bytes(result['total_bytes'])}")
+    typer.echo(f"{result.get('label', 'Shoot')} size: {_format_bytes(result['total_bytes'])}")
     typer.echo(f"Additional space required: {_format_bytes(result['required_bytes'])}")
     if "reserve_bytes" in result:
         typer.echo(f"Laptop free space: {_format_bytes(result['free_bytes'])}")
@@ -263,4 +275,11 @@ def report_checkout(result: dict) -> None:
         typer.echo(
             f"Checkout complete: {result['copied']} copied, "
             f"{result['reused']} already verified, {result['files']} total."
+        )
+    for relative in result.get("changed", []):
+        typer.echo(f"  Differs from the Archive, kept: {relative}")
+    if result.get("changed"):
+        typer.echo(
+            "Checkout leaves a changed export in place. Archive it with "
+            "'v-flow archive --story <Story> --on-change replace|keep-both'."
         )

@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 from datetime import datetime
@@ -143,7 +144,7 @@ def test_a_conflicting_archived_file_stops_the_story_and_changes_nothing(tmp_pat
     result = runner.invoke(app, ["archive", "--story", STORY])
 
     assert result.exit_code == 1
-    assert "Conflict: Iceland.mov" in result.output
+    assert "Changed: Iceland.mov" in result.output
     assert archived.read_bytes() == b"other-version"
     assert not (archive / "3 Exports" / STORY / "A_new.mov").exists()
     assert not (archive / "3 Exports" / STORY / ".vflow-manifest.json").exists()
@@ -163,7 +164,7 @@ def test_archive_dry_run_reports_copy_present_and_conflicts_without_writing(tmp_
 
     assert "Would copy: new.mov" in result.output
     assert "Already archived: same.mov" in result.output
-    assert "Conflict: clash.mov" in result.output
+    assert "Changed: clash.mov" in result.output
     assert "Dry run: no files changed" in result.output
     assert not (destination / "new.mov").exists()
     assert not (destination / ".vflow-manifest.json").exists()
@@ -342,3 +343,111 @@ def test_without_ffprobe_there_is_no_embedded_creation_time(monkeypatch, tmp_pat
     monkeypatch.setattr(story_archive.shutil, "which", lambda name: None)
 
     assert story_archive.embedded_creation_time(tmp_path / "clip.mov") is None
+
+
+def _archived_then_changed(tmp_path, monkeypatch):
+    archive, exports = _configure(tmp_path, monkeypatch)
+    _write(exports / STORY / "Iceland.mov", b"first-cut")
+    _write(exports / STORY / "Iceland.srt", b"captions")
+    assert runner.invoke(app, ["archive", "--story", STORY]).exit_code == 0
+    story_dir = archive / "3 Exports" / STORY
+    manifest = _manifest(story_dir)
+    for entry in manifest["files"]:
+        entry["archived_at"] = "2026-06-02T10:00:00+00:00"
+    (story_dir / ".vflow-manifest.json").write_text(json.dumps(manifest))
+    _write(exports / STORY / "Iceland.mov", b"final-cut")
+    _write(exports / STORY / "Iceland_TikTok.mp4", b"vertical")
+    return archive, exports, story_dir
+
+
+def test_a_changed_export_names_both_on_change_answers(tmp_path, monkeypatch):
+    archive, exports, story_dir = _archived_then_changed(tmp_path, monkeypatch)
+
+    result = runner.invoke(app, ["archive", "--story", STORY])
+
+    assert result.exit_code == 1
+    assert "Changed: Iceland.mov" in result.output
+    assert "Pass --on-change replace or --on-change keep-both." in result.output
+    assert (story_dir / "Iceland.mov").read_bytes() == b"first-cut"
+    assert not (story_dir / "Iceland_TikTok.mp4").exists()
+    assert not (story_dir / "Drafts").exists()
+
+
+def test_on_change_replace_overwrites_the_archived_version(tmp_path, monkeypatch):
+    archive, exports, story_dir = _archived_then_changed(tmp_path, monkeypatch)
+
+    result = runner.invoke(app, ["archive", "--story", STORY, "--on-change", "replace"])
+
+    assert result.exit_code == 0, result.output
+    assert "Replaced: Iceland.mov" in result.output
+    assert (story_dir / "Iceland.mov").read_bytes() == b"final-cut"
+    assert (story_dir / "Iceland_TikTok.mp4").read_bytes() == b"vertical"
+    assert not (story_dir / "Drafts").exists()
+    entries = {entry["relative_path"]: entry for entry in _manifest(story_dir)["files"]}
+    assert entries["Iceland.mov"]["sha256"] == hashlib.sha256(b"final-cut").hexdigest()
+    assert entries["Iceland.mov"]["size"] == len(b"final-cut")
+    assert entries["Iceland.mov"]["archived_at"] != "2026-06-02T10:00:00+00:00"
+
+
+def test_on_change_keep_both_dates_the_archived_version_into_drafts(tmp_path, monkeypatch):
+    archive, exports, story_dir = _archived_then_changed(tmp_path, monkeypatch)
+
+    result = runner.invoke(app, ["archive", "--story", STORY, "--on-change", "keep-both"])
+
+    assert result.exit_code == 0, result.output
+    kept = story_dir / "Drafts" / "Iceland (2026-06-02).mov"
+    assert "Kept both: Iceland.mov, archived version in Drafts/Iceland (2026-06-02).mov" in result.output
+    assert kept.read_bytes() == b"first-cut"
+    assert (story_dir / "Iceland.mov").read_bytes() == b"final-cut"
+    entries = {entry["relative_path"]: entry for entry in _manifest(story_dir)["files"]}
+    assert entries["Drafts/Iceland (2026-06-02).mov"]["sha256"] == hashlib.sha256(b"first-cut").hexdigest()
+    assert entries["Drafts/Iceland (2026-06-02).mov"]["archived_at"] == "2026-06-02T10:00:00+00:00"
+    assert entries["Drafts/Iceland (2026-06-02).mov"]["name"] == "Iceland (2026-06-02).mov"
+    assert entries["Iceland.mov"]["sha256"] == hashlib.sha256(b"final-cut").hexdigest()
+
+
+def test_on_change_keep_both_never_overwrites_an_existing_draft(tmp_path, monkeypatch):
+    archive, exports, story_dir = _archived_then_changed(tmp_path, monkeypatch)
+    _write(story_dir / "Drafts" / "Iceland (2026-06-02).mov", b"other-draft")
+
+    result = runner.invoke(app, ["archive", "--story", STORY, "--on-change", "keep-both"])
+
+    assert result.exit_code == 0, result.output
+    assert (story_dir / "Drafts" / "Iceland (2026-06-02).mov").read_bytes() == b"other-draft"
+    assert (story_dir / "Drafts" / "Iceland (2026-06-02)_b.mov").read_bytes() == b"first-cut"
+
+
+def test_on_change_dry_run_changes_nothing(tmp_path, monkeypatch):
+    archive, exports, story_dir = _archived_then_changed(tmp_path, monkeypatch)
+
+    result = runner.invoke(
+        app, ["archive", "--story", STORY, "--on-change", "keep-both", "--dry-run"]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "Would keep both: Iceland.mov, archived version in Drafts/Iceland (2026-06-02).mov" in result.output
+    assert (story_dir / "Iceland.mov").read_bytes() == b"first-cut"
+    assert not (story_dir / "Drafts").exists()
+
+
+def test_on_change_keep_both_without_an_archive_time_uses_the_file_time(tmp_path, monkeypatch):
+    archive, exports = _configure(tmp_path, monkeypatch)
+    story_dir = archive / "3 Exports" / STORY
+    archived = _write(story_dir / "Iceland.mov", b"placed-by-hand")
+    stamp = datetime(2025, 12, 24, 12, 0).timestamp()
+    os.utime(archived, (stamp, stamp))
+    _write(exports / STORY / "Iceland.mov", b"final-cut")
+
+    result = runner.invoke(app, ["archive", "--story", STORY, "--on-change", "keep-both"])
+
+    assert result.exit_code == 0, result.output
+    assert (story_dir / "Drafts" / "Iceland (2025-12-24).mov").read_bytes() == b"placed-by-hand"
+
+
+def test_on_change_rejects_an_unknown_answer(tmp_path, monkeypatch):
+    archive, exports, story_dir = _archived_then_changed(tmp_path, monkeypatch)
+
+    result = runner.invoke(app, ["archive", "--story", STORY, "--on-change", "merge"])
+
+    assert result.exit_code != 0
+    assert (story_dir / "Iceland.mov").read_bytes() == b"first-cut"
